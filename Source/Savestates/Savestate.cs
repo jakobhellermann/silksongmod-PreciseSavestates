@@ -49,11 +49,11 @@ public class Savestate {
     }
 
     public string Serialize() {
-        return JsonConvert.SerializeObject(this, Formatting.Indented);
+        return JsonConvert.SerializeObject(this, jsonSettings);
     }
 
     public static Savestate Deserialize(string data) {
-        return JsonConvert.DeserializeObject<Savestate>(data) ??
+        return JsonConvert.DeserializeObject<Savestate>(data, jsonSettings) ??
                throw new Exception("Failed to deserialize savestate");
     }
 

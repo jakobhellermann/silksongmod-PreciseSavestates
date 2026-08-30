@@ -78,11 +78,6 @@
         "resolved": "0.11.4",
         "contentHash": "IC1h5g0NeJGHIUgzM1P82ld57knhP0IcQfrYITDPXlNpMYGUrsG5TxuaWTjaeqDNQMBDNZkB8L0rBnwsY6JHuQ=="
       },
-      "Mono.CSharp": {
-        "type": "Transitive",
-        "resolved": "4.0.0.143",
-        "contentHash": "CprGSaPdT9Xy4Xy7nO2KxrhmfcU16gcCXzZ1ceJt0XsRcW992sYoXlvqxm8Q+QFS4D40xkfPQkurF0cC0s9A5Q=="
-      },
       "MonoMod.RuntimeDetour": {
         "type": "Transitive",
         "resolved": "22.1.29.1",
@@ -395,7 +390,6 @@
         "dependencies": {
           "BepInEx.Core": "[5.4.21, )",
           "HarmonyX": "[2.9.0, )",
-          "Mono.CSharp": "[4.0.0.143, )",
           "UnityEngine.Modules": "[6000.0.50, )"
         }
       }

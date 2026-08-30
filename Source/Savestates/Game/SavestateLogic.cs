@@ -377,6 +377,11 @@ public static class SavestateLogic {
     public static bool IsLoadingSavestate;
     private static TaskCompletionSource<bool>? sceneLoadedSource;
 
+    /// When set, LoadInner restores only the scene + pre-Start save data and holds the rest as PendingSnapshot,
+    /// leaving the driver to call ApplyPendingSnapshot later time. Off = restore fully inline (default).
+    public static bool DeferSnapshotRestore = false;
+    private static LoadTiming? pendingTiming;
+
     /// <paramref name="rebaseTimes"/>: shift restored absolute timestamps onto the current clock (see AbsoluteTimeRebase).
     public static async Task Load(Savestate savestate, SavestateLoadMode loadMode, bool rebaseTimes = false) {
         using var _ = LoadstoneInterop.Scope(TraceCategory, $"load {savestate.Scene}");
@@ -660,7 +665,7 @@ public static class SavestateLogic {
 
     // Normally, additive scenes only run on script update through SceneAdditiveLoadConditional.
     // Force them to run synchronously inside the savestate load
-    private static async Task PreloadAdditiveScenes(List<string>? wanted) {
+    public async static Task PreloadAdditiveScenes(List<string>? wanted) {
         if (wanted is not { Count: > 0 }) {
             return;
         }
@@ -675,12 +680,7 @@ public static class SavestateLogic {
             AdditiveScenePreload.PendingUnloadHandles[name] = handle;
         }
     }
-
-    /// When set, LoadInner restores only the scene + pre-Start save data and holds the rest as PendingSnapshot,
-    /// leaving the driver to call ApplyPendingSnapshot later time. Off = restore fully inline (default).
-    public static bool DeferSnapshotRestore = false;
     public static Savestate? PendingSnapshot { get; private set; }
-    private static LoadTiming? pendingTiming;
 
     public static void ApplyPendingSnapshot() {
         if (PendingSnapshot is not { } savestate) {
@@ -695,7 +695,7 @@ public static class SavestateLogic {
         timing?.LogSummary();
     }
 
-    private static void ApplySnapshot(Savestate savestate, LoadTiming? timing = null, bool rebaseTimes = false) {
+    internal static void ApplySnapshot(Savestate savestate, LoadTiming? timing = null, bool rebaseTimes = false) {
         using var _ = LoadstoneInterop.Scope(TraceCategory, "apply");
         using var phases = LoadstoneInterop.Phases(TraceCategory);
         var applyTotal = Stopwatch.StartNew();

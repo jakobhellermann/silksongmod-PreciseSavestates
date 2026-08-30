@@ -17,6 +17,7 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
 
     private Harmony harmony = null!;
     private SavestateModule? savestateModule;
+    private ConfigEntry<bool> debugModIntegration = null!;
 
     private void Awake() {
         Instance = this;
@@ -42,8 +43,23 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
                 Config.Bind("Savestates", "Quickload", new KeyboardShortcut())
             );
             Interop = new Interop(savestateModule);
+
+            debugModIntegration = Config.Bind("Integrations", "DebugMod", true,
+                "Save and restore enemy state alongside DebugMod savestates");
+            debugModIntegration.SettingChanged += OnDebugModIntegrationChanged;
+            if (debugModIntegration.Value) {
+                DebugModIntegration.Hook();
+            }
         } catch (Exception e) {
             Log.Info($"Plugin {Name} ({Id}) failed to initialize: {e}");
+        }
+    }
+
+    private void OnDebugModIntegrationChanged(object sender, EventArgs e) {
+        if (debugModIntegration.Value) {
+            DebugModIntegration.Hook();
+        } else {
+            DebugModIntegration.Unhook();
         }
     }
 
@@ -68,6 +84,8 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
 
         try {
             harmony.UnpatchSelf();
+            debugModIntegration.SettingChanged -= OnDebugModIntegrationChanged;
+            DebugModIntegration.Unhook();
         } catch (Exception e) {
             Log.Info($"Plugin {Name} ({Id}) failed to clean up: {e}");
         }
