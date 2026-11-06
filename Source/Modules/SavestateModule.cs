@@ -9,6 +9,7 @@ using DevUtils.Toasts;
 using PreciseSavestates.Savestates;
 using PreciseSavestates.Savestates.Game;
 using PreciseSavestates.Source;
+using PreciseSavestates.Source.ModInterop;
 using PreciseSavestates.Utils;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -37,8 +38,13 @@ public class SavestateModule(
     public bool CreateSavestate(string name, string slot, string? layer = null, SavestateFilter? filter = null) {
         try {
             var sw = Stopwatch.StartNew();
-            var savestate = SavestateLogic.Create(filter ?? currentFilter.Value);
-            savestates.Save(name, savestate, slot, layer);
+            Savestate savestate;
+            using (LoadstoneInterop.Scope("Savestates", "create")) {
+                savestate = SavestateLogic.Create(filter ?? currentFilter.Value);
+            }
+            using (LoadstoneInterop.Scope("Savestates", "write")) {
+                savestates.Save(name, savestate, slot, layer);
+            }
             Log.Info($"Created savestate {name} in {sw.ElapsedMilliseconds}ms");
 
             ToastManager.Toast($"Savestate {name} created");

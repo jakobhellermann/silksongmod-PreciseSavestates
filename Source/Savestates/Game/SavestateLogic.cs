@@ -12,6 +12,7 @@ using Newtonsoft.Json.Linq;
 using PreciseSavestates.Savestates.Snapshot;
 using PreciseSavestates.DebugSave;
 using PreciseSavestates.Source;
+using PreciseSavestates.Source.ModInterop;
 using PreciseSavestates.Source.Savestates.Snapshot;
 using PreciseSavestates.Utils;
 using TeamCherry.NestedFadeGroup;
@@ -42,6 +43,8 @@ public enum SavestateLoadMode {
 }
 
 public static class SavestateLogic {
+    private const string TraceCategory = "Savestates";
+
     [HarmonyPatch]
     private class Patches {
         [HarmonyPostfix]
@@ -53,6 +56,8 @@ public static class SavestateLogic {
 
 
     public static Savestate Create(SavestateFilter filter) {
+        using var phases = LoadstoneInterop.Phases(TraceCategory);
+        phases.Enter("create: player");
         var gm = GameManager.instance;
         if (gm.GameState != GameState.PLAYING) {
             throw new Exception($"Can't create savestate in state {gm.GameState}");
@@ -101,6 +106,7 @@ public static class SavestateLogic {
         }
 
         if (filter.HasFlag(SavestateFilter.Enemies)) {
+            phases.Enter("create: enemies + fsms");
             var enemies = SceneComponents<HealthManager>().ToList();
             foreach (var hm in enemies) {
                 AddComponent(hm, "hm");
@@ -300,6 +306,7 @@ public static class SavestateLogic {
         }
 
         JToken? playerData = null;
+        phases.Enter("create: save data");
         if (filter.HasFlag(SavestateFilter.Player)) {
             // excluded from HeroController, since it needs pre-scene load init
             playerData = JToken.Parse(JsonUtility.ToJson(PlayerData.instance));
@@ -372,6 +379,7 @@ public static class SavestateLogic {
 
     /// <paramref name="rebaseTimes"/>: shift restored absolute timestamps onto the current clock (see AbsoluteTimeRebase).
     public static async Task Load(Savestate savestate, SavestateLoadMode loadMode, bool rebaseTimes = false) {
+        using var _ = LoadstoneInterop.Scope(TraceCategory, $"load {savestate.Scene}");
         var total = Stopwatch.StartNew();
         var silent = string.IsNullOrEmpty(savestate.Scene);
         try {
@@ -430,9 +438,13 @@ public static class SavestateLogic {
         Log.Info($"Loading savestate... (scene='{savestate.Scene}', mode={loadMode})");
 
         var timing = new LoadTiming();
+        using var phases = LoadstoneInterop.Phases(TraceCategory);
+        phases.Enter("prepare");
         var fromMenu = GameManager.instance.GameState == GameState.MAIN_MENU;
         if (fromMenu) {
+            phases.Enter("debug save");
             await DebugSaveSlot.Enter(SaveGameDataOf(savestate));
+            phases.Enter("prepare");
         }
 
         var gm = GameManager.instance;
@@ -471,6 +483,7 @@ public static class SavestateLogic {
                 JsonUtility.FromJsonOverwrite(sceneData.ToString(), SceneData.instance);
             }
         } else if (hasScene) {
+            phases.Enter("unload additive");
             // TODO: is this still necessary here? check SceneAdditiveLoadConditional encounteredSongGolem
             if (savestate.PlayerData is { } earlyPlayerData) {
                 JsonUtility.FromJsonOverwrite(earlyPlayerData.ToString(), global::PlayerData.instance);
@@ -504,6 +517,7 @@ public static class SavestateLogic {
             var wasManualCollectDisabled = GCManager.DisabledManualCollect;
             GCManager.DisabledManualCollect = true;
 
+            phases.Enter("scene transition");
             sceneLoadedSource = new TaskCompletionSource<bool>();
             SceneManager.sceneLoaded += OnSceneLoaded;
             try {
@@ -523,6 +537,7 @@ public static class SavestateLogic {
                 // TODO: reevaluate
                 SceneAdditiveLoadConditional.LoadInSequence = false;
 
+                phases.Enter("preload additive");
                 await PreloadAdditiveScenes(savestate.AdditiveScenes);
             } finally {
                 SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -544,6 +559,7 @@ public static class SavestateLogic {
             PendingSnapshot = savestate;
             pendingTiming = timing;
         } else {
+            phases.Dispose();
             ApplySnapshot(savestate, timing, rebaseTimes);
             if (!silent) {
                 timing.LogSummary();
@@ -570,6 +586,7 @@ public static class SavestateLogic {
             }
 
             timing.Mark("sceneAssets");
+            phases.Enter("enter scene");
             Log.Info($"- Restored PlayerData/SceneData for scene '{scene.name}' (before persistent objects' Start)");
         }
     }
@@ -679,6 +696,8 @@ public static class SavestateLogic {
     }
 
     private static void ApplySnapshot(Savestate savestate, LoadTiming? timing = null, bool rebaseTimes = false) {
+        using var _ = LoadstoneInterop.Scope(TraceCategory, "apply");
+        using var phases = LoadstoneInterop.Phases(TraceCategory);
         var applyTotal = Stopwatch.StartNew();
         var sw = Stopwatch.StartNew();
         var containsScene = !string.IsNullOrEmpty(savestate.Scene);
@@ -688,6 +707,7 @@ public static class SavestateLogic {
         var restoredBreakables = new List<Breakable>();
 
         if (savestate.GameObjectSnapshots != null) {
+            phases.Enter("gameobjects");
             foreach (var go in savestate.GameObjectSnapshots) {
                 go.Restore();
             }
@@ -709,6 +729,7 @@ public static class SavestateLogic {
         }
 
         if (savestate.ComponentSnapshots != null) {
+            phases.Enter("components");
             foreach (var mb in savestate.ComponentSnapshots) {
                 switch (mb.Restore()) {
                     case HeroController:
@@ -725,6 +746,7 @@ public static class SavestateLogic {
 
             // In order to make collision trigger enter/exit events stable, load the rigidbody positions first and perform
             // a Physics.Simulate step in place.
+            phases.Enter("physics simulate");
             var prevSimulationMode = Physics2D.simulationMode;
             Physics2D.simulationMode = SimulationMode2D.Script;
             Physics2D.Simulate(0f);
@@ -734,6 +756,7 @@ public static class SavestateLogic {
         }
 
         if (savestate.FsmSnapshots != null) {
+            phases.Enter("fsms");
             sw.Restart();
             DialogueSnapshot.RestoreDuring(savestate.Dialogue, () => {
                 foreach (var fsm in savestate.FsmSnapshots) {
@@ -748,6 +771,7 @@ public static class SavestateLogic {
             }
         }
 
+        phases.Enter("misc");
         if (savestate.AudioTableSnapshots is { Count: > 0 } audioTableSnapshots) {
             // RandomAudioClipTable assets are shared, so re-resolve them from HeroController and match by name.
             var tables = HeroAudioTables(HeroController.UnsafeInstance).ToList();
