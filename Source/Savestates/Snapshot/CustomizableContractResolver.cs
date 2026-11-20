@@ -399,8 +399,10 @@ internal class RefConverter(int dummy) : JsonConverter {
 
             if (type.GetGenericTypeDefinition() == typeof(HashSet<>)) {
                 existingValue.InvokeMethod("Clear");
+                // by the set's element type, an item's own type (EdgeCollider2D in a HashSet<Collider2D>) finds no Add
+                var add = type.GetMethod("Add", [type.GetGenericArguments()[0]])!;
                 foreach (var item in ReadReferenceArray(reader)) {
-                    existingValue.InvokeMethod<bool>("Add", item);
+                    add.Invoke(existingValue, [item]);
                 }
 
                 return existingValue;
