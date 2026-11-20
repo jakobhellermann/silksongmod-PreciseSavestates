@@ -1,9 +1,14 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using BepInEx.Bootstrap;
+using BepInEx.Configuration;
+using HarmonyLib;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using PreciseSavestates.Savestates;
 using PreciseSavestates.Savestates.Game;
 using PreciseSavestates.Utils;
@@ -25,8 +30,11 @@ internal static class DebugModIntegration {
     private static string? suppressedRoomSpecific;
 
     private static Type? hookedType;
+    private static Harmony? harmony;
+    private static ConfigEntry<SavestateLoadMode> loadMode = null!;
 
-    public static void Hook() {
+    public static void Hook(ConfigEntry<SavestateLoadMode> mode) {
+        loadMode = mode;
         AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
         if (TryGetSaveStateType(out var saveStateType)) {
             HookType(saveStateType);
@@ -56,6 +64,10 @@ internal static class DebugModIntegration {
         hookedOnSave = Subscribe(saveStateType, "OnSave", nameof(OnSave));
         hookedOnBeforeLoad = Subscribe(saveStateType, "BeforeLoad", nameof(OnBeforeLoad));
         hookedOnAfterLoad = Subscribe(saveStateType, "AfterLoad", nameof(OnAfterLoad));
+
+        harmony = new Harmony($"{PreciseSavestatesPlugin.Id}.debugmod");
+        harmony.Patch(AccessTools.Method(saveStateType, "Load"),
+            prefix: new HarmonyMethod(typeof(DebugModIntegration), nameof(LoadPrefix)));
     }
 
     private static void UnhookType() {
@@ -66,6 +78,8 @@ internal static class DebugModIntegration {
         Unsubscribe(hookedType, "OnSave", ref hookedOnSave);
         Unsubscribe(hookedType, "BeforeLoad", ref hookedOnBeforeLoad);
         Unsubscribe(hookedType, "AfterLoad", ref hookedOnAfterLoad);
+        harmony?.UnpatchSelf();
+        harmony = null;
         hookedType = null;
     }
 
@@ -115,11 +129,55 @@ internal static class DebugModIntegration {
             }
 
             var savestate = SavestateLogic.Create(SavestateFilter.Player | SavestateFilter.Enemies | SavestateFilter.Music);
-            // debugmod restores PlayerData itself
+            // DebugMod keeps its own copy
             savestate.PlayerData = null;
             customData[CustomDataKey] = savestate.Serialize();
         } catch (Exception e) {
             Log.Error($"[DebugModIntegration] Failed to save enemy snapshot: {e}");
+        }
+    }
+
+    // a same-scene load is applied in place instead of DebugMod's scene transition
+    private static bool LoadPrefix(object __instance, ref IEnumerator __result) {
+        if (!TryGetCustomData(__instance, out var customData)
+            || !customData.TryGetValue(CustomDataKey, out var json)
+            || string.IsNullOrEmpty(json)
+            || Savestate.Deserialize(json) is not { } savestate
+            || !SavestateLogic.CanApplyInPlace(savestate, loadMode.Value)) {
+            return true;
+        }
+
+        var data = DataOf(__instance);
+        savestate.PlayerData = JToken.Parse(JsonUtility.ToJson(DataField(data, "savedPd")));
+        savestate.SceneData = JToken.Parse(JsonUtility.ToJson(DataField(data, "savedSd")));
+
+        __result = LoadInPlace(__instance, savestate);
+        return false;
+    }
+
+    private static IEnumerator LoadInPlace(object state, Savestate savestate) {
+        InvokeOtherHandlers("BeforeLoad", hookedOnBeforeLoad, state);
+
+        var load = SavestateLogic.Load(savestate, loadMode.Value, rebaseTimes: true);
+        while (!load.IsCompleted) {
+            yield return null;
+        }
+
+        if (load.Exception is { } e) {
+            Log.Error($"[DebugModIntegration] Failed to load in place: {e}");
+            yield break;
+        }
+
+        InvokeOtherHandlers("AfterLoad", hookedOnAfterLoad, state);
+    }
+
+    // other mods (FsmMaster) restore their customData in DebugMod's load events
+    private static void InvokeOtherHandlers(string eventName, Delegate? own, object state) {
+        var field = hookedType!.GetField(eventName, BindingFlags.NonPublic | BindingFlags.Static)
+                    ?? throw new MissingFieldException($"SaveState.{eventName}");
+        var handlers = (Delegate?)field.GetValue(null);
+        foreach (var handler in handlers?.GetInvocationList().Where(handler => !handler.Equals(own)) ?? []) {
+            handler.DynamicInvoke(state);
         }
     }
 
@@ -197,9 +255,16 @@ internal static class DebugModIntegration {
     // SaveState.data.customData — both SaveState.data and SaveStateData.customData are plain BCL-typed
     // fields (Dictionary<string,string>), so reading them only ever needs state's own (DebugMod-owned) type
     // resolved, never a static reference baked into our assembly.
+    private static object DataOf(object state) =>
+        state.GetType().GetField("data", BindingFlags.Public | BindingFlags.Instance)?.GetValue(state)
+        ?? throw new MissingFieldException("SaveState.data");
+
+    private static object DataField(object data, string name) =>
+        data.GetType().GetField(name, BindingFlags.Public | BindingFlags.Instance)?.GetValue(data)
+        ?? throw new MissingFieldException($"SaveStateData.{name}");
+
     private static (object data, FieldInfo field) RoomSpecificOptions(object state) {
-        var data = state.GetType().GetField("data", BindingFlags.Public | BindingFlags.Instance)?.GetValue(state)
-                   ?? throw new MissingFieldException("SaveState.data");
+        var data = DataOf(state);
         var field = data.GetType().GetField("roomSpecificOptions", BindingFlags.Public | BindingFlags.Instance)
                     ?? throw new MissingFieldException("SaveStateData.roomSpecificOptions");
         return (data, field);

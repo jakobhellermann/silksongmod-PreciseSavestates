@@ -18,6 +18,7 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
     private Harmony harmony = null!;
     private SavestateModule? savestateModule;
     private ConfigEntry<bool> debugModIntegration = null!;
+    private ConfigEntry<SavestateLoadMode> loadMode = null!;
 
     private void Awake() {
         Instance = this;
@@ -30,10 +31,11 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
             DetachedRoots.RegisterExisting();
 #endif
 
+            loadMode = Config.Bind("Savestates", "Load mode", SavestateLoadMode.ReloadScene,
+                "Without ReloadScene, a savestate in the current scene is applied in place");
             savestateModule = new SavestateModule(
                 Config.Bind("Savestates", "Filter", SavestateFilter.All, "What new savestates capture"),
-                Config.Bind("Savestates", "Load mode", SavestateLoadMode.ReloadScene,
-                    "Without ReloadScene, a savestate in the current scene is applied in place"),
+                loadMode,
                 Config.Bind("Savestates", "Save", new KeyboardShortcut(KeyCode.KeypadPlus)),
                 Config.Bind("Savestates", "Load", new KeyboardShortcut(KeyCode.KeypadEnter)),
                 Config.Bind("Savestates", "Delete", new KeyboardShortcut(KeyCode.KeypadMinus)),
@@ -51,7 +53,7 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
                 "Save and restore enemy state alongside DebugMod savestates");
             debugModIntegration.SettingChanged += OnDebugModIntegrationChanged;
             if (debugModIntegration.Value) {
-                DebugModIntegration.Hook();
+                DebugModIntegration.Hook(loadMode);
             }
         } catch (Exception e) {
             Log.Info($"Plugin {Name} ({Id}) failed to initialize: {e}");
@@ -60,7 +62,7 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
 
     private void OnDebugModIntegrationChanged(object sender, EventArgs e) {
         if (debugModIntegration.Value) {
-            DebugModIntegration.Hook();
+            DebugModIntegration.Hook(loadMode);
         } else {
             DebugModIntegration.Unhook();
         }
