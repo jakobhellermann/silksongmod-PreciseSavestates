@@ -40,9 +40,11 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
                 Config.Bind("Savestates", "Page next", new KeyboardShortcut(KeyCode.RightArrow)),
                 Config.Bind("Savestates", "Page prev", new KeyboardShortcut(KeyCode.LeftArrow)),
                 Config.Bind("Savestates", "Quicksave", new KeyboardShortcut()),
-                Config.Bind("Savestates", "Quickload", new KeyboardShortcut())
+                Config.Bind("Savestates", "Quickload", new KeyboardShortcut()),
+                Config.Bind("Savestates", "Load quicksave on startup", false)
             );
             Interop = new Interop(savestateModule);
+            savestateModule.ArmStartupLoad();
 
             debugModIntegration = Config.Bind("Integrations", "DebugMod", true,
                 "Save and restore enemy state alongside DebugMod savestates");

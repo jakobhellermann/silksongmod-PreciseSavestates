@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BepInEx.Configuration;
 using DevUtils.Toasts;
+using GlobalEnums;
 using PreciseSavestates.Savestates;
 using PreciseSavestates.Savestates.Game;
 using PreciseSavestates.Source;
@@ -25,7 +26,8 @@ public class SavestateModule(
     ConfigEntry<KeyboardShortcut> tabNext,
     ConfigEntry<KeyboardShortcut> tabPrev,
     ConfigEntry<KeyboardShortcut> quickSave,
-    ConfigEntry<KeyboardShortcut> quickLoad
+    ConfigEntry<KeyboardShortcut> quickLoad,
+    ConfigEntry<bool> loadQuicksaveOnStartup
 ) {
     private const string SavestateLayerMain = "main";
     private const string SavestateLayerSecondary = "secondary";
@@ -34,6 +36,8 @@ public class SavestateModule(
     private const string SavestateSlotQuick = "quick";
 
     private readonly SavestateStore savestates = new();
+
+    internal static Savestate? StartupSavestate;
 
     public bool CreateSavestate(string name, string slot, string? layer = null, SavestateFilter? filter = null) {
         try {
@@ -68,19 +72,19 @@ public class SavestateModule(
 
     /// Loads the (first) savestate stored in the given slot/layer. Returns whether one was found and loaded.
     public async Task<bool> LoadSavestate(string? slot = null, string? layer = null, bool rebaseTimes = false) {
+        return FindSavestate(slot, layer) is { } savestate && await LoadSavestate(savestate, rebaseTimes);
+    }
+
+    private Savestate? FindSavestate(string? slot, string? layer) {
         var bySlot = savestates.List(slot, layer).ToList();
         switch (bySlot.Count) {
-            case 0: return false;
+            case 0: return null;
             case > 1:
                 Log.Warning($"Multiple savestates found at slot {slot}, picking {bySlot[0].FullName}");
                 break;
         }
 
-        if (!SavestateStore.TryGetValue(bySlot[0], out var savestate)) {
-            return false;
-        }
-
-        return await LoadSavestate(savestate, rebaseTimes);
+        return SavestateStore.TryGetValue(bySlot[0], out var savestate) ? savestate : null;
     }
 
     /// Whether a savestate is stored in the given slot/layer.
@@ -156,6 +160,30 @@ public class SavestateModule(
             return false;
         } finally {
             IsLoadingSavestate = false;
+        }
+    }
+
+    /// Before the first GameManager exists, i.e. at boot rather than on a hot reload.
+    public void ArmStartupLoad() {
+        if (!loadQuicksaveOnStartup.Value || GameManager.UnsafeInstance != null
+            || FindSavestate(SavestateSlotQuick, SavestateLayerQuick) is not { } savestate) {
+            return;
+        }
+
+        // entering a save from the main menu needs both
+        if (savestate.PlayerData == null || savestate.SceneData == null) {
+            Log.Info("Not loading the quicksave on startup, it has no PlayerData or SceneData");
+            return;
+        }
+
+        StartupSavestate = savestate;
+    }
+
+    private async void StartupLoad(Savestate savestate) {
+        try {
+            await LoadSavestate(savestate, rebaseTimes: true);
+        } catch (Exception e) {
+            ToastManager.Toast(e);
         }
     }
 
@@ -273,6 +301,11 @@ public class SavestateModule(
 
     public void Update() {
         try {
+            if (StartupSavestate is { } savestate && GameManager.UnsafeInstance is { GameState: GameState.MAIN_MENU }) {
+                StartupSavestate = null;
+                StartupLoad(savestate);
+            }
+
             if (UiState == SavestateUIState.Off && KeybindManager.IsGameInputBlocked()) {
                 return;
             }
