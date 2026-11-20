@@ -61,43 +61,29 @@ public class PlayMakerFsmSnapshot {
         typeof(ListenForAnimationEvent),
     ];
 
+    // Types of safely ignorable unsaved fsm asset variables, they only pick which sound plays
+    private static readonly HashSet<Type> dropWarnSilencedTypes = [typeof(AudioClip), typeof(RandomAudioClipTable)];
+
     // Safely ignorable unsaved fsm variables
     private static readonly HashSet<(string Fsm, string Variable)> dropWarnSilenced = [
-        ("Bind", "Bind Voice Clip"),
-        ("Sprint", "Clip"),
-        ("Superjump", "Clip"),
-        ("Silk Specials", "Voice"),
         ("Tool Attacks", "Get Item"),
-        ("Chest Control", "Hit Sound"),
         ("Inspection", "End Audio Snapshot"),
         ("Inspection", "End Enviro Snapshot"),
-        ("pilgrim_behaviour", "Audio Table Idle"),
-        ("pilgrim_behaviour", "Audio Table Alert"),
-        ("pilgrim_behaviour", "Audio Table Sing"),
         ("Control", "Route Points"),
-        ("Control", "Clip"),
         // static authored sprite-variant array, only read via ArrayGetRandom for a cosmetic random pick (Sprite Crt);
         // no Control FSM writes an uncapturable Sprites (Bone_Boulder's Sprites is a FindChild GameObject → captured)
         ("Control", "Sprites"),
-        ("Sway", "Ambient Chain Audio"),
-        ("Detect Landing", "Land Audio Table"),
-        ("Detect Landing", "Land Audio Table 2"),
-        ("Detect Landing", "Tink Audio Table"),
-        ("tilt_plat", "Land Audio Clip Table"),
-        ("tilt_plat", "Creak Audio Clip Table"),
-        // only read by AudioPlayerOneShotSingle, never written
-        ("interactive_bell", "Strike Clip"),
         // authored cost asset, only passed into the RunFSM template
         ("Unlock Behaviour", "Cost Reference"),
-        // harpoon rings: never written / tables picked from the authored Type right after Init; null-safe, audio only
-        ("Control", "Strike Audio"),
-        ("Control", "Connect Audio Table"),
-        ("Control", "Shake Audio Table"),
         // set a frame after start per ability, so a restore may lose it; null-safe, skips only the mixer transition
         ("Inspection", "Start Atmos Snapshot"),
         ("Inspection", "End Atmos Snapshot"),
         // declared but never used (Understore Heavy)
         ("Behaviour", "Protect Tracking Array"),
+        // authored cogs, only read by ArrayGetNext (Song Trapdoor)
+        ("Control", "Cogs"),
+        // TODO: GameObject array, refilled from the sonar tracker on each use, so only a load mid-use loses it
+        ("Silk Specials", "Enemy Array"),
     ];
 
     private static bool IsSerializableVariable(VariableType type) {
@@ -190,7 +176,8 @@ public class PlayMakerFsmSnapshot {
                     objectVariables[v.Name] = ObjectUtils.ObjectComponentPath(comp);
                 } else if (obj is GameObject go && go.scene.IsValid()) {
                     // only ever authored, the live FSM holds it already; runtime writes carry components or assets
-                } else if (!dropWarnSilenced.Contains((fsm.Name, v.Name))) {
+                } else if (!dropWarnSilencedTypes.Contains(obj.GetType())
+                           && !dropWarnSilenced.Contains((fsm.Name, v.Name))) {
                     Log.Warning($"Not capturing FSM asset variable {ObjectUtils.ObjectPath(owner)}/"
                                 + $"{fsm.Name}.{v.Name} ({obj.GetType().Name})");
                 }
