@@ -324,6 +324,16 @@ public static class SavestateLogic {
                 }
             }
 
+            foreach (var plate in SceneComponents<PressurePlateBase>()) {
+                AddComponent(plate, "pressure plate");
+                AddComponent(plate.col, "pressure plate collider");
+                if (plate.plateGraphic) {
+                    AddComponent(plate.plateGraphic.transform, "pressure plate graphic");
+                }
+
+                gameObjectTargets.UnionWith(new[] { plate.touchParticles, plate.endParticles }.Where(go => go));
+            }
+
             foreach (var battleScene in UnityEngine.Object.FindObjectsByType<BattleScene>(FindObjectsInactive.Include,
                          FindObjectsSortMode.None)) {
                 if (!battleScene) {
@@ -778,6 +788,7 @@ public static class SavestateLogic {
         var restoredHero = false;
         var restoredCurveAnimators = new List<VectorCurveAnimator>();
         var restoredBreakables = new List<Breakable>();
+        var restoredPlates = new List<PressurePlateBase>();
 
         if (savestate.GameObjectSnapshots != null) {
             phases.Enter("gameobjects");
@@ -814,6 +825,17 @@ public static class SavestateLogic {
                     case Breakable breakable:
                         restoredBreakables.Add(breakable);
                         break;
+                    case PressurePlateBase plate:
+                        restoredPlates.Add(plate);
+                        break;
+                }
+            }
+
+            // Drop swaps to the down material after its 0.05s animation, so mid-drop this is early
+            foreach (var plate in restoredPlates.Where(plate => plate.plateGraphic)) {
+                var material = plate.col.enabled ? plate.plateUpMaterial : plate.plateDownMaterial;
+                if (material) {
+                    plate.plateGraphic.sharedMaterial = material;
                 }
             }
 
