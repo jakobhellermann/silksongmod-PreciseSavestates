@@ -28,6 +28,15 @@ public class GameObjectSnapshot {
         if (!go && Source?.Spawn() is { } spawned) {
             Log.Info($"- Respawned {Path}");
             go = spawned;
+
+            // the spawner may have moved it under another object (an updraft's SetParent)
+            if (Path.LastIndexOf('/') is var slash and > 0) {
+                if (ObjectUtils.LookupPath(Path[..slash]) is not { } parent) {
+                    Log.Error($"Respawned {Path}, but its parent does not exist");
+                } else {
+                    spawned.transform.SetParent(parent.transform, worldPositionStays: true);
+                }
+            }
         }
         if (!go && Reparent?.Apply() is { } reparented) {
             Log.Info($"- Reparented {Path}");
