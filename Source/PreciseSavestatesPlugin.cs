@@ -32,7 +32,7 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
 #endif
 
             loadMode = Config.Bind("Savestates", "Load mode", SavestateLoadMode.ReloadScene,
-                "Without ReloadScene, a savestate in the current scene is applied in place");
+                "Without ReloadScene, a savestate in the current scene is applied in place. Hold Shift while loading to reload anyway");
             savestateModule = new SavestateModule(
                 Config.Bind("Savestates", "Filter", SavestateFilter.All, "What new savestates capture"),
                 loadMode,

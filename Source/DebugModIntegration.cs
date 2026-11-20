@@ -9,6 +9,7 @@ using BepInEx.Configuration;
 using HarmonyLib;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using PreciseSavestates.Modules;
 using PreciseSavestates.Savestates;
 using PreciseSavestates.Savestates.Game;
 using PreciseSavestates.Utils;
@@ -143,7 +144,7 @@ internal static class DebugModIntegration {
             || !customData.TryGetValue(CustomDataKey, out var json)
             || string.IsNullOrEmpty(json)
             || Savestate.Deserialize(json) is not { } savestate
-            || !SavestateLogic.CanApplyInPlace(savestate, loadMode.Value)) {
+            || !SavestateLogic.CanApplyInPlace(savestate, SavestateModule.WithShiftReload(loadMode.Value))) {
             return true;
         }
 

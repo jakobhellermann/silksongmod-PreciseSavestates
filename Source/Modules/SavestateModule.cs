@@ -72,8 +72,9 @@ public class SavestateModule(
     public static UnityEngine.Random.State? LastLoadedRandomState;
 
     /// Loads the (first) savestate stored in the given slot/layer. Returns whether one was found and loaded.
-    public async Task<bool> LoadSavestate(string? slot = null, string? layer = null, bool rebaseTimes = false) {
-        return FindSavestate(slot, layer) is { } savestate && await LoadSavestate(savestate, rebaseTimes);
+    public async Task<bool> LoadSavestate(string? slot = null, string? layer = null, bool rebaseTimes = false,
+        SavestateLoadMode? mode = null) {
+        return FindSavestate(slot, layer) is { } savestate && await LoadSavestate(savestate, rebaseTimes, mode);
     }
 
     private Savestate? FindSavestate(string? slot, string? layer) {
@@ -137,7 +138,7 @@ public class SavestateModule(
         return await LoadSavestate(savestate);
     }
 
-    public async Task<bool> LoadSavestate(Savestate savestate, bool rebaseTimes = false) {
+    public async Task<bool> LoadSavestate(Savestate savestate, bool rebaseTimes = false, SavestateLoadMode? mode = null) {
         // Loading is exclusive. Reject not only while a load runs, but also while a deferred snapshot is still pending:
         // with DeferSnapshotRestore the component/FSM/RNG restore is held until the driver applies it, and
         // IsLoadingSavestate is already false in that window. A reentrant load there overlaps scene transitions and
@@ -151,7 +152,7 @@ public class SavestateModule(
         try {
             IsLoadingSavestate = true;
 
-            await SavestateLogic.Load(savestate, loadMode.Value, rebaseTimes);
+            await SavestateLogic.Load(savestate, mode ?? loadMode.Value, rebaseTimes);
             LastLoadedGameTime = savestate.GameTime;
             LastLoadedFrameCount = savestate.GameFrameCount;
             LastLoadedRandomState = savestate.RandomState;
@@ -205,7 +206,7 @@ public class SavestateModule(
             }
 
             var sw = Stopwatch.StartNew();
-            await LoadSavestate(SavestateSlotQuick, SavestateLayerQuick, rebaseTimes: true);
+            await LoadSavestate(SavestateSlotQuick, SavestateLayerQuick, rebaseTimes: true, WithShiftReload(loadMode.Value));
             Log.Info($"Loaded quicksave in {sw.ElapsedMilliseconds}ms");
         } catch (Exception e) {
             ToastManager.Toast(e);
@@ -242,7 +243,7 @@ public class SavestateModule(
             }
 
             var sw = Stopwatch.StartNew();
-            await LoadSavestate(savestate, rebaseTimes: true);
+            await LoadSavestate(savestate, rebaseTimes: true, WithShiftReload(loadMode.Value));
             Log.Info(
                 $"Loaded savestate {slot} in {sw.ElapsedMilliseconds}ms");
         } catch (Exception e) {
@@ -290,6 +291,12 @@ public class SavestateModule(
 
             infos.TryAdd(index, info);
         }
+    }
+
+    internal static SavestateLoadMode WithShiftReload(SavestateLoadMode mode) {
+        return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)
+            ? mode | SavestateLoadMode.ReloadScene
+            : mode;
     }
 
     private static string SavestateLayerFromModifiers() {
