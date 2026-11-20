@@ -57,7 +57,8 @@ public class MusicSnapshot {
                 throw new Exception($"Music mixer snapshot '{MixerSnapshot}' not found");
             }
 
-            snapshot.TransitionTo(0f);
+            // sets currentMusicSnapshot too, which every later blend of the music mixer returns to
+            am.ApplyMusicSnapshot(snapshot, 0f, 0f);
         }
     }
 
