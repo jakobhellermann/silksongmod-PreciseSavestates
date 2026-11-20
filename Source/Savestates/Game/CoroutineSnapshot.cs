@@ -16,6 +16,8 @@ public enum CoroutineYield {
     Seconds,
     Frame,
     FixedUpdate,
+    // another coroutine, which isn't restored: resumes as if it had finished
+    Coroutine,
 }
 
 // Coroutines don't survive a load. For registered game coroutines whose progress is gameplay state, the iterator's
@@ -43,7 +45,7 @@ public class CoroutineSnapshot {
         new(AccessTools.Method(typeof(CogMultiHitter), nameof(CogMultiHitter.DelayEnd)),
             AccessTools.Field(typeof(CogMultiHitter), nameof(CogMultiHitter.delayRoutine)),
             AccessTools.Method(typeof(CogMultiHitter), nameof(CogMultiHitter.CancelDelay))),
-        // waits on GameManager.FreezeMoment, which can't be resumed: only warns when saved during a hit freeze
+        // waits on GameManager.FreezeMoment, so a load during a hit freeze skips the rest of the freeze
         new(AccessTools.Method(typeof(HeroController), nameof(HeroController.StartRecoil)),
             AccessTools.Field(typeof(HeroController), nameof(HeroController.recoilRoutine))),
     ];
@@ -87,6 +89,7 @@ public class CoroutineSnapshot {
                 WaitForSeconds wait => new Pending(CoroutineYield.Seconds, Time.time, (float)waitSeconds.GetValue(wait), null),
                 null => new Pending(CoroutineYield.Frame, 0, 0, null),
                 WaitForFixedUpdate => new Pending(CoroutineYield.FixedUpdate, 0, 0, null),
+                Coroutine => new Pending(CoroutineYield.Coroutine, 0, 0, null),
                 var other => new Pending(null, 0, 0, other),
             };
         }
@@ -177,7 +180,7 @@ public class CoroutineSnapshot {
     private IEnumerator Resume(IEnumerator iterator) {
         yield return Yield switch {
             CoroutineYield.Seconds => new WaitForSeconds(Remaining),
-            CoroutineYield.Frame => null,
+            CoroutineYield.Frame or CoroutineYield.Coroutine => null,
             CoroutineYield.FixedUpdate => new WaitForFixedUpdate(),
             _ => throw new ArgumentOutOfRangeException(nameof(Yield), Yield, null),
         };
