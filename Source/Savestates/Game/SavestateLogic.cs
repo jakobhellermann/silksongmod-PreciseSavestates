@@ -143,6 +143,51 @@ public static class SavestateLogic {
                 CaptureFsm(fsm);
             }
 
+            // in root order, so a load respawns them under the same path indices
+            var capturedSpawns = new HashSet<GameObject>();
+            foreach (var spawned in gm.gameObject.scene.GetRootGameObjects()) {
+                if (!ObjectPool.instance.spawnedObjects.TryGetValue(spawned, out var prefab)) {
+                    continue;
+                }
+
+                if (PoolSpawn.IsIgnored(prefab)) {
+                    continue;
+                }
+
+                capturedSpawns.Add(spawned);
+                gameObjectSnapshots.Add(GameObjectSnapshot.Of(spawned, SpawnSource.Of(spawned, PoolSpawn.Of(prefab))));
+                AddComponent(spawned.transform, "pool spawn transform");
+                AddComponent(spawned.GetComponent<Rigidbody2D>(), "pool spawn rigidbody");
+
+                var fsms = spawned.GetComponentsInChildren<PlayMakerFSM>(true);
+                foreach (var fsm in fsms) {
+                    CaptureFsm(fsm);
+                }
+
+                // a spawn starts its effect over: OnEnable resets the scripts' timers (the boss death wave,
+                // AutoRecycleSelf), animators restart and playOnAwake sounds and bursts play again
+                var activated = new HashSet<GameObject>();
+                foreach (var component in spawned.GetComponentsInChildren<Component>()) {
+                    if (component is not (MonoBehaviour or Animator or AudioSource or ParticleSystem) || component is PlayMakerFSM) {
+                        continue;
+                    }
+
+                    AddComponent(component, "pool spawn");
+                    // a fresh spawn has the children the effect activated on the way inactive (Boss Death Antic's threads)
+                    for (var t = component.transform; t != spawned.transform && activated.Add(t.gameObject); t = t.parent) {
+                        gameObjectSnapshots.Add(GameObjectSnapshot.Of(t.gameObject));
+                    }
+                }
+
+                // and the respawn turns on children the effect already switched off (Boss Death Explosion's
+                // ActivateAllChildren brought its finished wave back)
+                foreach (var child in spawned.GetComponentsInChildren<Transform>(true)) {
+                    if (!child.gameObject.activeSelf && activated.Add(child.gameObject)) {
+                        gameObjectSnapshots.Add(GameObjectSnapshot.Of(child.gameObject));
+                    }
+                }
+            }
+
             // the hero FSMs' states are already captured with the player, this adds the objects they toggle
             if (filter.HasFlag(SavestateFilter.Player)) {
                 foreach (var fsm in HeroFsms(player)) {
@@ -299,6 +344,8 @@ public static class SavestateLogic {
                 }
             }
 
+            // they carry their own snapshot with the spawn source
+            gameObjectTargets.ExceptWith(capturedSpawns);
             gameObjectSnapshots.AddRange(gameObjectTargets.Select(go => GameObjectSnapshot.Of(go, spawnSources.GetValueOrDefault(go))));
             foreach (var ps in gameObjectTargets.Where(go => go.activeInHierarchy).SelectMany(go => go.GetComponentsInChildren<ParticleSystem>())) {
                 AddComponent(ps, "particle system");

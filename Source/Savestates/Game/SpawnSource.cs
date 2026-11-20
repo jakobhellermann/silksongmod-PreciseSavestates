@@ -1,14 +1,17 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using HutongGames.PlayMaker.Actions;
 using PreciseSavestates.Utils;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace PreciseSavestates.Savestates.Game;
 
 // How an object that only exists at runtime was created, so a load can create it again. Exactly one option is set
 public sealed class SpawnSource {
     public CreateObjectSpawn? CreateObject;
+    public PoolSpawn? Pool;
 
     public Vector3 Position;
     public Quaternion Rotation;
@@ -19,18 +22,92 @@ public sealed class SpawnSource {
         Rotation = spawned.transform.rotation,
     };
 
+    public static SpawnSource Of(GameObject spawned, PoolSpawn pool) => new() {
+        Pool = pool,
+        Position = spawned.transform.position,
+        Rotation = spawned.transform.rotation,
+    };
+
     public GameObject? Spawn() {
-        if (CreateObject?.Prefab() is not { } prefab) {
+        GameObject spawned;
+        if (Pool?.Prefab() is { } poolPrefab) {
+            spawned = ObjectPool.Spawn(poolPrefab, null, Position, Rotation);
+        } else if (CreateObject?.Prefab() is { } prefab) {
+            spawned = Object.Instantiate(prefab, Position, Rotation);
+        } else {
             return null;
         }
 
-        var spawned = Object.Instantiate(prefab, Position, Rotation);
         // their snapshots restore the active state, which starting would enter again
         foreach (var fsm in spawned.GetComponentsInChildren<PlayMakerFSM>(true)) {
             fsm.Fsm.Started = true;
         }
 
         return spawned;
+    }
+}
+
+// spawned from the ObjectPool, unparented in DontDestroyOnLoad
+public sealed class PoolSpawn {
+    // cosmetic effects, not worth restoring
+    private static readonly HashSet<string> ignored = [
+        "Jump Effects",
+        "Soft Land Effect",
+        "BackdashTriple Effect",
+        "standard_health_hit",
+        "Run Effects",
+        "UnthreadedEnemy Hit Pt",
+        "ThreadedEnemy Hit Pt",
+        "ThreadedEnemy Death Pt",
+        "Threaded Corpse Steam",
+        "particle_orange blood",
+        "White Flash R",
+        "Block Hit v2",
+    ];
+
+    public static bool IsIgnored(GameObject prefab) => ignored.Contains(prefab.name);
+
+    public required string PrefabName;
+    // tells apart equally named prefabs, like the two Audio Player Actors
+    public required string[] Components;
+
+    public static PoolSpawn Of(GameObject prefab) => new() {
+        PrefabName = prefab.name,
+        Components = ComponentsOf(prefab),
+    };
+
+    private static string[] ComponentsOf(GameObject prefab) =>
+        prefab.GetComponentsInChildren<Component>(true).Select(c => c.GetType().Name).ToArray();
+
+    public GameObject? Prefab() {
+        var matches = Matches();
+        if (matches.Count == 0 && StartScenePools()) {
+            matches = Matches();
+        }
+
+        if (matches.Count > 1) {
+            throw new Exception($"Pooled prefab '{PrefabName}' with components {string.Join(", ", Components)} is ambiguous");
+        }
+
+        return matches.FirstOrDefault();
+    }
+
+    private List<GameObject> Matches() => ObjectPool.instance.pooledObjects.Keys
+        .Where(p => p && p.name == PrefabName && ComponentsOf(p).SequenceEqual(Components))
+        .ToList();
+
+    // a PersonalObjectPool creates its pools in its owner's Start, which hasn't run after a scene load for an owner
+    // that wasn't active yet
+    private bool StartScenePools() {
+        var started = false;
+        foreach (var pool in Object.FindObjectsByType<PersonalObjectPool>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+            if (!pool.hasStarted && pool.startupPool.Any(startup => startup.prefab && startup.prefab.name == PrefabName)) {
+                pool.OnStart();
+                started = true;
+            }
+        }
+
+        return started;
     }
 }
 

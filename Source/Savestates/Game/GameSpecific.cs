@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 namespace PreciseSavestates.Savestates.Game;
 
 public static class GameSpecific {
-    public static IReadOnlyList<JsonConverter> ExtraConverters { get; } = [new Tk2dAnimatorConverter(), new AnimatorConverter(), new Tk2dClipConverter(), new RaycastHit2DConverter(), new ParticleSystemConverter(), new CameraBlurPlaneConverter()];
+    public static IReadOnlyList<JsonConverter> ExtraConverters { get; } = [new Tk2dAnimatorConverter(), new AnimatorConverter(), new Tk2dClipConverter(), new RaycastHit2DConverter(), new ParticleSystemConverter(), new CameraBlurPlaneConverter(), new AudioSourceConverter()];
 
     public static CustomizableContractResolver Resolver => new() {
         ContainerTypesToIgnore = [
@@ -41,6 +41,9 @@ public static class GameSpecific {
             typeof(Rect),
             // authored audio config (clip + pitch/volume), never written at runtime
             typeof(AudioEvent),
+            // membership in a live registry of active objects (CurrencyObject's shell shards, ToolItemLimiter)
+            typeof(LinkedList<>),
+            typeof(LinkedListNode<>),
             // runtime-attached by OnEnter, never restorable state
             typeof(PlayMakerUnity2DProxy),
             typeof(iTweenFSMEvents),
@@ -67,6 +70,8 @@ public static class GameSpecific {
             { typeof(Transform), [nameof(Transform.localPosition), nameof(Transform.localRotation), nameof(Transform.localScale)] },
             { typeof(Rigidbody2D), [nameof(Rigidbody2D.position), nameof(Rigidbody2D.linearVelocity), nameof(Rigidbody2D.gravityScale), nameof(Rigidbody2D.bodyType)] },
             { typeof(MeshRenderer), [] },
+            // the reset actions whoever spawned the object registered this session
+            { typeof(RecycleResetHandler), [] },
             { typeof(Renderer), [nameof(Renderer.enabled)] },
             { typeof(Behaviour), [nameof(Behaviour.enabled)] },
             // not previousAlpha, so OnLateUpdate notices the changed alpha and applies it
@@ -112,6 +117,12 @@ public static class GameSpecific {
             // Addressables load handle, never restorable
             { typeof(TransitionPoint), [nameof(TransitionPoint.targetSceneResourceHandle)] },
             { typeof(RunEffects), [nameof(RunEffects.runTypes)] },
+            // copied from pickupVibrationAsset in Start
+            { typeof(CurrencyObjectBase), [nameof(CurrencyObjectBase.pickupVibration)] },
+            // each tracker holds the coroutine carrying an object away, which isn't restored: a load mid-carry drops it
+            { typeof(AntRegion), [nameof(AntRegion.carryTrackers)] },
+            // a cache of the children's IRecycleResponders, filled on the first recycle
+            { typeof(AutoRecycleSelf), [nameof(AutoRecycleSelf.recycleChildren), nameof(AutoRecycleSelf.childrenValid)] },
             { typeof(InputHandler), [nameof(InputHandler.MappableControllerActions), nameof(InputHandler.MappableKeyboardActions)] },
             { typeof(HeroVibrationController), [nameof(HeroVibrationController.audioClipVibrations), nameof(HeroVibrationController.emissions)] },
             { typeof(SpriteFlash), [nameof(SpriteFlash.repeatingFlashes)] },

@@ -106,7 +106,8 @@ public class CustomizableContractResolver : DefaultContractResolver {
 
     private bool IgnorePropertyType(Type? type) {
         return Array.Exists(ExactFieldTypesToIgnore, x => x == type) ||
-               Array.Exists(FieldTypesToIgnore, x => x.IsAssignableFrom(type)) ||
+               Array.Exists(FieldTypesToIgnore, x => x.IsAssignableFrom(type)
+                                                     || type is { IsGenericType: true } && type.GetGenericTypeDefinition() == x) ||
                IsAsset(type) ||
                IsNativeArray(type);
     }

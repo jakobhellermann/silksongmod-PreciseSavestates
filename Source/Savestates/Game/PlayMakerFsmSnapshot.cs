@@ -361,6 +361,11 @@ public class PlayMakerFsmSnapshot {
         // Restore the active state directly, without re-running OnEnter actions: Fsm.Update only calls Continue()
         // (which enters the state) when !activeStateEntered, so setting the flag makes it resume UpdateState instead.
         // This preserves mid-execution runtime (timers etc.) and avoids OnEnter side effects (SendEvent/spawn/...).
+        // an FSM that never started has no active state (child FSMs of a fresh pool spawn, e.g. a sickle's Damager)
+        if (ActiveState == "") {
+            return;
+        }
+
         var targetState = fsm.GetState(ActiveState);
         if (targetState == null) {
             Log.Warning($"FSM {FsmName} has no state '{ActiveState}', leaving active state unchanged");

@@ -13,6 +13,8 @@ namespace PreciseSavestates.Utils;
 public static class ObjectUtils {
     // Additive sub-scenes can share root names (e.g. two "Boss Scene" roots), so paths in them carry their scene
     private const string SceneSeparator = "::";
+    // pooled spawns all share their prefab's name, so their root segment carries the index among equal-named spawns
+    private const char SpawnIndexSeparator = '#';
 
     private static Scene DontDestroyScene => GameManager.instance.gameObject.scene;
     private static Scene MainScene => SceneManager.GetSceneByName(GameManager.instance.sceneName);
@@ -29,14 +31,24 @@ public static class ObjectUtils {
         List<string> segments = [];
         var current = transform;
         while (current != null) {
-            segments.Add(current.name);
             var parent = current.parent;
-            current = parent != null ? parent : DetachedRoots.OriginalParent(current);
+            var next = parent != null ? parent : DetachedRoots.OriginalParent(current);
+
+            segments.Add(next == null && IsRootSpawn(current.gameObject)
+                ? $"{current.name}{SpawnIndexSeparator}{RootSpawnIndex(current.gameObject)}"
+                : current.name);
+            current = next;
         }
 
         segments.Reverse();
         return segments.Join(delimiter: "/");
     }
+
+    private static bool IsRootSpawn(GameObject go) =>
+        ObjectPool.instance.spawnedObjects.ContainsKey(go) && go.scene == DontDestroyScene;
+
+    private static int RootSpawnIndex(GameObject go) =>
+        go.scene.GetRootGameObjects().Where(root => root.name == go.name && IsRootSpawn(root)).ToList().IndexOf(go);
 
     [return: NotNullIfNotNull(nameof(component))]
     public static string? ObjectComponentPath(Component? component) {
@@ -130,6 +142,13 @@ public static class ObjectUtils {
         if (obj == null) {
             obj = objects.FirstOrDefault(o => o.name == rootName);
         }
+
+        if (obj == null && rootName.LastIndexOf(SpawnIndexSeparator) is var separator and >= 0
+                        && int.TryParse(rootName[(separator + 1)..], out var spawnIndex)) {
+            var name = rootName[..separator];
+            obj = objects.Where(o => o.name == name && IsRootSpawn(o)).ElementAtOrDefault(spawnIndex);
+        }
+
         if (obj is null) {
             return null;
         }
