@@ -336,26 +336,32 @@ public class PlayMakerFsmSnapshot {
 
         // populate action runtime fields (timers etc.) in-place, matched by index against the prefab definition
         var states = fsm.States;
-        foreach (var a in Actions) {
-            if (a.StateIndex >= states.Length) {
-                continue;
-            }
+        var outerFsm = DelayedEventConverter.RestoringFsm;
+        DelayedEventConverter.RestoringFsm = fsm;
+        try {
+            foreach (var a in Actions) {
+                if (a.StateIndex >= states.Length) {
+                    continue;
+                }
 
-            var stateActions = states[a.StateIndex].Actions;
-            if (a.ActionIndex >= stateActions.Length) {
-                continue;
-            }
+                var stateActions = states[a.StateIndex].Actions;
+                if (a.ActionIndex >= stateActions.Length) {
+                    continue;
+                }
 
-            var action = stateActions[a.ActionIndex];
-            SnapshotSerializer.Populate(action, a.Data);
+                var action = stateActions[a.ActionIndex];
+                SnapshotSerializer.Populate(action, a.Data);
 
-            // the sub-FSM lives on the action across loads, so it still holds whatever ran before the load
-            if (a.SubFsm != null) {
-                var subFsm = ((RunFSMAction)action).runFsm;
-                a.SubFsm.RestoreInto(subFsm);
-                subFsm.Started = true;
-                subFsm.Finished = false;
+                // the sub-FSM lives on the action across loads, so it still holds whatever ran before the load
+                if (a.SubFsm != null) {
+                    var subFsm = ((RunFSMAction)action).runFsm;
+                    a.SubFsm.RestoreInto(subFsm);
+                    subFsm.Started = true;
+                    subFsm.Finished = false;
+                }
             }
+        } finally {
+            DelayedEventConverter.RestoringFsm = outerFsm;
         }
 
         // Restore the active state directly, without re-running OnEnter actions: Fsm.Update only calls Continue()
