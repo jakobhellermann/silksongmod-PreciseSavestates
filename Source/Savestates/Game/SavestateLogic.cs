@@ -746,9 +746,10 @@ public static class SavestateLogic {
 
             var handle = Addressables.LoadSceneAsync("Scenes/" + name, LoadSceneMode.Additive);
             await handle.Task;
-            AdditiveScenePreload.PendingUnloadHandles[name] = handle;
+            AdditiveScenePreload.PendingUnloadHandles[name] = new AdditiveScenePreload.Preloaded(SceneManager.GetActiveScene(), handle);
         }
     }
+
     public static Savestate? PendingSnapshot { get; private set; }
 
     public static void ApplyPendingSnapshot() {
