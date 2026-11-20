@@ -157,7 +157,6 @@ public static class SavestateLogic {
                 capturedSpawns.Add(spawned);
                 gameObjectSnapshots.Add(GameObjectSnapshot.Of(spawned, SpawnSource.Of(spawned, PoolSpawn.Of(prefab))));
                 AddComponent(spawned.transform, "pool spawn transform");
-                AddComponent(spawned.GetComponent<Rigidbody2D>(), "pool spawn rigidbody");
 
                 var fsms = spawned.GetComponentsInChildren<PlayMakerFSM>(true);
                 foreach (var fsm in fsms) {
@@ -219,6 +218,18 @@ public static class SavestateLogic {
                                 AddComponent(smrTarget.GetComponent<MeshRenderer>(), "SetMeshRenderer target");
                             }
                         }
+
+                        var damageHeroOwner = action switch {
+                            SetDamageHero a => a.Target,
+                            SetDamageHeroAmount a => a.target,
+                            SetDamageHeroOnExit a => a.Target,
+                            SetDamageHeroAndRecord a => a.Target,
+                            _ => null,
+                        };
+                        if (damageHeroOwner != null && action.Fsm.GetOwnerDefaultTarget(damageHeroOwner) is { } damageHeroTarget && damageHeroTarget) {
+                            AddComponent(damageHeroTarget.GetComponent<DamageHero>(), "fsm DamageHero");
+                        }
+
                         if (action is SetSpriteRenderer ssr) {
                             var ssrTarget = action.Fsm.GetOwnerDefaultTarget(ssr.gameObject);
                             if (ssrTarget) {
@@ -285,6 +296,11 @@ public static class SavestateLogic {
                 if (go.GetComponent<tk2dSpriteAnimator>() is { } spriteAnimator) {
                     AddComponent(spriteAnimator, "fsm tk2dSpriteAnimator");
                 }
+
+                // velocity actions only run on entering a state, which a restore skips
+                if (go.GetComponent<Rigidbody2D>() is { } fsmRb) {
+                    AddComponent(fsmRb, "fsm rigidbody");
+                }
             }
 
             // extra component snapshots
@@ -319,6 +335,7 @@ public static class SavestateLogic {
                 gameObjectTargets.UnionWith(new[] {
                     battleScene.camLocks, battleScene.activeBeforeBattle, battleScene.activeDuringBattle, battleScene.activeAfterBattle, battleScene.inactiveAfterBattle
                 }.Where(go => go));
+                gameObjectTargets.UnionWith(battleScene.waves.Select(wave => wave.gameObject));
             }
 
             gameObjectTargets.UnionWith(enemies.Select(hm => hm.gameObject));
