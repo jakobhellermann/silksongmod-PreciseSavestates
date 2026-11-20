@@ -18,8 +18,8 @@ public record SavestateInfo(
 }
 
 internal class SavestateStore {
-    private string BackingDir =>
-        field ??= ModDirs.DataDir(PreciseSavestatesPlugin.Instance, "Savestates");
+    // resolved on the main thread, Application.dataPath can't be read from the background write
+    private readonly string BackingDir = ModDirs.DataDir(PreciseSavestatesPlugin.Instance, "Savestates");
 
     private string LayerDir(string? layer) {
         return Path.Join(BackingDir, layer);
