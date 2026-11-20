@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using HutongGames.PlayMaker.Actions;
+using PreciseSavestates.Source;
 using PreciseSavestates.Utils;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -139,5 +141,34 @@ public sealed class CreateObjectSpawn {
     public GameObject? Prefab() {
         var fsm = ObjectUtils.LookupPath(FsmPath)?.GetComponents<PlayMakerFSM>().FirstOrDefault(f => f.FsmName == FsmName);
         return fsm?.Fsm.States[StateIndex].Actions[ActionIndex] is CreateObject { gameObject.Value: { } prefab } ? prefab : null;
+    }
+}
+
+// an in-place load keeps the scene, so spawns the savestate doesn't know (a roar emitter its dancer would have ended
+// on exiting the state) would live on
+internal static class CreatedObjects {
+    private static readonly List<GameObject> created = [];
+
+    // the savestate respawns the ones it captured
+    public static void DestroyAll() {
+        var alive = created.Where(go => go).ToList();
+        foreach (var go in alive) {
+            // Destroy is deferred, and a respawn of the same path would resolve to the old object
+            Object.DestroyImmediate(go);
+        }
+
+        created.Clear();
+        Log.Info($"- Destroyed {alive.Count} CreateObject spawns");
+    }
+
+    [HarmonyPatch]
+    private static class Tracking {
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(CreateObject), nameof(CreateObject.OnEnter))]
+        private static void OnEnter(CreateObject __instance) {
+            if (__instance.storeObject.Value is { } go && go) {
+                created.Add(go);
+            }
+        }
     }
 }

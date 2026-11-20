@@ -74,6 +74,8 @@ public static class GameSpecific {
             { typeof(RecycleResetHandler), [] },
             { typeof(Renderer), [nameof(Renderer.enabled)] },
             { typeof(Behaviour), [nameof(Behaviour.enabled)] },
+            { typeof(Collider2D), [nameof(Collider2D.offset)] },
+            { typeof(BoxCollider2D), [nameof(BoxCollider2D.size)] },
             // not previousAlpha, so OnLateUpdate notices the changed alpha and applies it
             { typeof(NestedFadeGroupBase), [nameof(NestedFadeGroupBase.alpha)] },
             { typeof(NestedFadeGroup), [] },

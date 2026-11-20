@@ -242,6 +242,11 @@ public static class SavestateLogic {
                                 AddComponent(collider, "SetCollider target");
                             }
                         }
+                        if (action is SetBoxCollider2DSizeVector setSize
+                            && action.Fsm.GetOwnerDefaultTarget(setSize.gameObject1) is { } sizeTarget && sizeTarget
+                            && sizeTarget.GetComponent<BoxCollider2D>() is { } sized) {
+                            AddComponent(sized, "SetBoxCollider2DSizeVector target");
+                        }
                         if (action is CallMethodProper call
                             && action.Fsm.GetOwnerDefaultTarget(call.gameObject) is { } callTarget && callTarget
                             && sceneNames.Contains(callTarget.scene.name)) {
@@ -357,6 +362,8 @@ public static class SavestateLogic {
                 .SelectMany(CreateObjectSpawn.In)
                 .GroupBy(s => s.spawned) // a FSM can spawn one prefab from several actions into the same variable (Gloom Beast's Gloomflies)
                 .ToDictionary(g => g.Key, g => SpawnSource.Of(g.Key, g.First().spawn));
+            // a load destroys every CreateObject spawn, so each one needs its source to come back
+            gameObjectTargets.UnionWith(spawnSources.Keys);
 
             // before the other snapshots, whose paths may go through a reparented object and only resolve once it moved
             foreach (var (detached, reparent) in sceneNames.Select(SceneManager.GetSceneByName).SelectMany(FlingChildrenReparent.In)) {
@@ -553,6 +560,7 @@ public static class SavestateLogic {
         var sw = Stopwatch.StartNew();
         if (hasScene) {
             RecycleSpawns();
+            CreatedObjects.DestroyAll();
         }
 
         if (inPlace) {
