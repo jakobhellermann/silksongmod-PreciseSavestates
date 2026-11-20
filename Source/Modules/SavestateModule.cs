@@ -60,6 +60,24 @@ public class SavestateModule(
         }
     }
 
+    // the snapshot is a detached copy, so only capturing it holds up the frame; a load before the write finished fails
+    private async void CreateSavestateInBackground(string name, string slot, string? layer) {
+        try {
+            var sw = Stopwatch.StartNew();
+            Savestate savestate;
+            using (LoadstoneInterop.Scope("Savestates", "create")) {
+                savestate = SavestateLogic.Create(currentFilter.Value);
+            }
+            var captureMs = sw.ElapsedMilliseconds;
+
+            await Task.Run(() => savestates.Save(name, savestate, slot, layer));
+            Log.Info($"Created savestate {name} in {captureMs}ms, written after {sw.ElapsedMilliseconds}ms");
+            ToastManager.Toast($"Savestate {name} created");
+        } catch (Exception e) {
+            ToastManager.Toast($"Failed to create savestate: {e}");
+        }
+    }
+
     public static bool IsLoadingSavestate;
 
     public static float? LastLoadedGameTime;
@@ -195,7 +213,7 @@ public class SavestateModule(
 
     private void QuickSave() {
         var scene = SceneManager.GetActiveScene().name;
-        CreateSavestate(scene, SavestateSlotQuick, SavestateLayerQuick);
+        CreateSavestateInBackground(scene, SavestateSlotQuick, SavestateLayerQuick);
     }
 
     private async void QuickLoad() {
@@ -223,7 +241,7 @@ public class SavestateModule(
 
         var scene = SceneManager.GetActiveScene().name;
         var defaultName = scene;
-        CreateSavestate(defaultName, slot.ToString(), savestateLayer);
+        CreateSavestateInBackground(defaultName, slot.ToString(), savestateLayer);
     }
 
     private async void UiLoadFromSlot(int slot) {
