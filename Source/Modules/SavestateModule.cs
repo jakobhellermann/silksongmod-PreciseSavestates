@@ -27,7 +27,8 @@ public class SavestateModule(
     ConfigEntry<KeyboardShortcut> tabPrev,
     ConfigEntry<KeyboardShortcut> quickSave,
     ConfigEntry<KeyboardShortcut> quickLoad,
-    ConfigEntry<bool> loadQuicksaveOnStartup
+    ConfigEntry<bool> loadQuicksaveOnStartup,
+    ConfigEntry<bool> quitAfterStartupLoad
 ) {
     private const string SavestateLayerMain = "main";
     private const string SavestateLayerSecondary = "secondary";
@@ -181,7 +182,11 @@ public class SavestateModule(
 
     private async void StartupLoad(Savestate savestate) {
         try {
-            await LoadSavestate(savestate, rebaseTimes: true);
+            bool loaded = await LoadSavestate(savestate, rebaseTimes: true);
+            if (loaded && quitAfterStartupLoad.Value) {
+                Log.Info("Quitting after the startup load");
+                Application.Quit();
+            }
         } catch (Exception e) {
             ToastManager.Toast(e);
         }

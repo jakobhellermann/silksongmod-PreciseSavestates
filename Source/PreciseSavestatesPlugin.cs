@@ -41,7 +41,8 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
                 Config.Bind("Savestates", "Page prev", new KeyboardShortcut(KeyCode.LeftArrow)),
                 Config.Bind("Savestates", "Quicksave", new KeyboardShortcut()),
                 Config.Bind("Savestates", "Quickload", new KeyboardShortcut()),
-                Config.Bind("Savestates", "Load quicksave on startup", false)
+                Config.Bind("Savestates", "Load quicksave on startup", false),
+                Config.Bind("Savestates", "Quit after startup load", false, "For profiling runs: quit once the startup quicksave has loaded")
             );
             Interop = new Interop(savestateModule);
             savestateModule.ArmStartupLoad();
