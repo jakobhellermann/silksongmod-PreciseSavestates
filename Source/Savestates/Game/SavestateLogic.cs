@@ -354,6 +354,9 @@ public static class SavestateLogic {
             }
 
             gameObjectTargets.UnionWith(enemies.Select(hm => hm.gameObject));
+            // a boss can wait behind an inactive parent (Bone_East_08's song_golem), which only its active flag shows
+            gameObjectTargets.UnionWith(enemies.SelectMany(hm => hm.GetComponentsInParent<Transform>(true))
+                .Where(t => !t.gameObject.activeSelf).Select(t => t.gameObject));
 
             // skip prefab assets in FSM GameObject variables
             gameObjectTargets.RemoveWhere(go => !go.scene.IsValid());
