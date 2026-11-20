@@ -124,7 +124,7 @@ public class SavestateModule(
     }
 
     /// Load a savestate directly from an absolute file path, bypassing the slot/layer store.
-    public async Task<bool> LoadSavestateFromFile(string path) {
+    public async Task<bool> LoadSavestateFromFile(string path, SavestateLoadMode? mode = null, bool rebaseTimes = false) {
         if (!File.Exists(path)) {
             Log.Error($"Savestate file not found: {path}");
             return false;
@@ -135,7 +135,7 @@ public class SavestateModule(
             savestate = Savestate.DeserializeFrom(reader);
         }
 
-        return await LoadSavestate(savestate);
+        return await LoadSavestate(savestate, rebaseTimes, mode);
     }
 
     public async Task<bool> LoadSavestate(Savestate savestate, bool rebaseTimes = false, SavestateLoadMode? mode = null) {

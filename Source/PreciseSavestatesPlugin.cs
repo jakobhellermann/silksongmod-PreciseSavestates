@@ -1,4 +1,5 @@
 using System;
+using DevUtils;
 using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -47,6 +48,7 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
                 Config.Bind("Savestates", "Quit after startup load", false, "For profiling runs: quit once the startup quicksave has loaded")
             );
             Interop = new Interop(savestateModule);
+            DevRoutes.Register(this, savestateModule);
             savestateModule.ArmStartupLoad();
 
             debugModIntegration = Config.Bind("Integrations", "DebugMod", true,
@@ -91,6 +93,7 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
             harmony.UnpatchSelf();
             debugModIntegration.SettingChanged -= OnDebugModIntegrationChanged;
             DebugModIntegration.Unhook();
+            DevServer.Deregister(this);
         } catch (Exception e) {
             Log.Info($"Plugin {Name} ({Id}) failed to clean up: {e}");
         }
