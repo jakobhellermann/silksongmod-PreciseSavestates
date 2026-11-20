@@ -140,8 +140,15 @@ public static class GameSpecific {
                 ]
             },
             { typeof(tk2dTileMap), [nameof(tk2dTileMap.layers), nameof(tk2dTileMap.tilePrefabsList)] },
-            // physicalPusher: instantiated by the enemy itself, the fresh one has its own
-            { typeof(HealthManager), [nameof(HealthManager.itemDropGroups), nameof(HealthManager._itemDrops), nameof(HealthManager.physicalPusher)] },
+            // physicalPusher: instantiated by the enemy itself, the fresh one has its own. The rest is set once in OnAwake,
+            // so a savestate made before the object was first active stores defaults (Bone_East_08's golem head)
+            { typeof(HealthManager), [
+                nameof(HealthManager.itemDropGroups), nameof(HealthManager._itemDrops), nameof(HealthManager.physicalPusher),
+                nameof(HealthManager.hasAwaken), nameof(HealthManager.corpseEventResponder), nameof(HealthManager.boxCollider),
+                nameof(HealthManager.recoil), nameof(HealthManager.hitEffectReceiver), nameof(HealthManager.enemyDeathEffects),
+                nameof(HealthManager.animator), nameof(HealthManager.damageHero), nameof(HealthManager.tagDamageTaker),
+                nameof(HealthManager.blackThreadState), nameof(HealthManager.hasBlackThreadState), nameof(HealthManager.initHp),
+                nameof(HealthManager.stunControlFsm)] },
             // recomputed from the control points / widthCurve on every mesh update
             { typeof(TeamCherry.Splines.SplineBase), ["InternalPoints", "jobWidthCurve"] },
             // handle to the pooled one-shot player, only kept to stop it
