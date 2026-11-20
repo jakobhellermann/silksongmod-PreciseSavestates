@@ -28,7 +28,11 @@ public class SavestateModule(
     ConfigEntry<KeyboardShortcut> quickSave,
     ConfigEntry<KeyboardShortcut> quickLoad,
     ConfigEntry<bool> loadQuicksaveOnStartup,
-    ConfigEntry<bool> quitAfterStartupLoad
+    ConfigEntry<bool> quitAfterStartupLoad,
+    ConfigEntry<int> bufferSize,
+    ConfigEntry<KeyboardShortcut> bufferSave,
+    ConfigEntry<KeyboardShortcut> bufferBack,
+    ConfigEntry<KeyboardShortcut> bufferForward
 ) {
     private const string SavestateLayerMain = "main";
     private const string SavestateLayerSecondary = "secondary";
@@ -37,6 +41,11 @@ public class SavestateModule(
     private const string SavestateSlotQuick = "quick";
 
     private readonly SavestateStore savestates = new();
+
+    private readonly SavestateBuffer buffer = new(bufferSize.Value);
+
+    // InControl's tick of the last input change when the last buffered savestate finished loading
+    private ulong inputTickAtBufferLoad;
 
     internal static Savestate? StartupSavestate;
 
@@ -231,6 +240,37 @@ public class SavestateModule(
         }
     }
 
+    private void BufferSavestate() {
+        var sw = Stopwatch.StartNew();
+        var scene = SceneManager.GetActiveScene().name;
+        buffer.Push(scene, SavestateLogic.Create(currentFilter.Value));
+        Log.Info($"Buffered savestate {scene} in {sw.ElapsedMilliseconds}ms");
+        ToastManager.Toast($"Buffered savestate {scene} ({buffer.Count})");
+    }
+
+    // after playing on from a buffered savestate, back retries it instead of going further back
+    private void LoadBufferedBack() {
+        var played = GameManager.instance.inputHandler.inputActions.UpdateTick > inputTickAtBufferLoad;
+        LoadBuffered(played ? buffer.Current() ?? buffer.Older() : buffer.Older());
+    }
+
+    private async void LoadBuffered(SavestateBuffer.Entry? entry) {
+        try {
+            if (entry == null) {
+                ToastManager.Toast($"No buffered savestate there ({buffer.Cursor + 1}/{buffer.Count})");
+                return;
+            }
+
+            var savestate = Savestate.Deserialize(await entry.Json);
+            if (await LoadSavestate(savestate, rebaseTimes: true, WithShiftReload(loadMode.Value))) {
+                inputTickAtBufferLoad = GameManager.instance.inputHandler.inputActions.UpdateTick;
+                ToastManager.Toast($"Loaded buffered {entry.Name} ({buffer.Cursor + 1}/{buffer.Count})");
+            }
+        } catch (Exception e) {
+            ToastManager.Toast(e);
+        }
+    }
+
     #region UI
 
     private void UiSaveToSlot(int slot) {
@@ -347,6 +387,12 @@ public class SavestateModule(
                 QuickSave();
             } else if (KeybindManager.CheckShortcutOnly(quickLoad.Value)) {
                 QuickLoad();
+            } else if (KeybindManager.CheckShortcutOnly(bufferSave.Value)) {
+                BufferSavestate();
+            } else if (KeybindManager.CheckShortcutOnly(bufferBack.Value)) {
+                LoadBufferedBack();
+            } else if (KeybindManager.CheckShortcutOnly(bufferForward.Value)) {
+                LoadBuffered(buffer.Newer());
             }
 
             if (KeybindManager.CheckShortcutOnly(openLoad.Value)) {

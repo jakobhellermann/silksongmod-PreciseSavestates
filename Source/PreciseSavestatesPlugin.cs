@@ -45,7 +45,11 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
                 Config.Bind("Savestates", "Quicksave", new KeyboardShortcut()),
                 Config.Bind("Savestates", "Quickload", new KeyboardShortcut()),
                 Config.Bind("Savestates", "Load quicksave on startup", false),
-                Config.Bind("Savestates", "Quit after startup load", false, "For profiling runs: quit once the startup quicksave has loaded")
+                Config.Bind("Savestates", "Quit after startup load", false, "For profiling runs: quit once the startup quicksave has loaded"),
+                Config.Bind("Buffer", "Size", 4, "How many buffered savestates are kept in memory"),
+                Config.Bind("Buffer", "Save", new KeyboardShortcut()),
+                Config.Bind("Buffer", "Back", new KeyboardShortcut()),
+                Config.Bind("Buffer", "Forward", new KeyboardShortcut())
             );
             Interop = new Interop(savestateModule);
             DevRoutes.Register(this, savestateModule);
