@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
+using HutongGames.PlayMaker.Actions;
 using PreciseSavestates.Utils;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -42,7 +43,7 @@ internal static class DetachedRoots {
     }
 #endif
 
-    private static void Register(Transform root, Transform parent) {
+    internal static void Register(Transform root, Transform parent) {
         foreach (var dead in originalParents.Keys.Where(key => !key).ToList()) {
             originalParents.Remove(dead);
         }
@@ -58,6 +59,34 @@ internal static class DetachedRoots {
 #pragma warning restore HARMONIZE001
             if (__instance.isActive && __instance.topParent) {
                 Register(__instance.selfParent, __instance.topParent);
+            }
+        }
+
+        // the FSM action detaching its target, e.g. Bone_East_08's lava rocks while they drop
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(SetParent), nameof(SetParent.OnEnter))]
+        private static void FsmSetParent(SetParent __instance) {
+            var target = __instance.Fsm.GetOwnerDefaultTarget(__instance.gameObject);
+            if (target && !__instance.parent.Value && target.transform.parent is { } parent) {
+                Register(target.transform, parent);
+            }
+        }
+
+        // Bone_East_08's golem hand burst
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(DeactivateAfterDelay), nameof(DeactivateAfterDelay.OnEnable))]
+        private static void DeactivateAfterDelayOnEnable(DeactivateAfterDelay __instance) {
+            if (__instance.deparent && __instance.transform.parent is { } parent) {
+                Register(__instance.transform, parent);
+            }
+        }
+
+        // Bone_East_08's golem throws its pin this way
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(FlingSelf), nameof(FlingSelf.DoFling))]
+        private static void FlingSelfDoFling(FlingSelf __instance) {
+            if (__instance.deparent && __instance.transform.parent is { } parent) {
+                Register(__instance.transform, parent);
             }
         }
     }

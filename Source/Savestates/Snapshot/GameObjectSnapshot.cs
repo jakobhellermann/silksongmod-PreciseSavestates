@@ -14,10 +14,13 @@ public class GameObjectSnapshot {
     public SpawnSource? Source;
     // set for objects the game moved in the hierarchy at runtime
     public ReparentSource? Reparent;
+    // detached from its original parent, which a scene load puts it back under
+    public bool Detached;
 
     public static GameObjectSnapshot Of(GameObject go, SpawnSource? source = null, ReparentSource? reparent = null) => new() {
         Path = ObjectUtils.ObjectPath(go),
         Layer = go.layer,
+        Detached = !go.transform.parent && DetachedRoots.IsDetached(go.transform),
         Active = go.activeSelf,
         Source = source,
         Reparent = reparent,
@@ -47,7 +50,17 @@ public class GameObjectSnapshot {
             return false;
         }
 
-        go!.layer = Layer;
+        var currentParent = go!.transform.parent;
+        if (Detached && currentParent) {
+            Log.Info($"- Detached {Path}");
+            go.transform.SetParent(null, worldPositionStays: true);
+            DetachedRoots.Register(go.transform, currentParent);
+        } else if (!Detached && !currentParent && DetachedRoots.OriginalParent(go.transform) is { } originalParent) {
+            Log.Info($"- Reattached {Path}");
+            go.transform.SetParent(originalParent, worldPositionStays: true);
+        }
+
+        go.layer = Layer;
         if (go.activeSelf != Active) {
             go.SetActive(Active);
         }
