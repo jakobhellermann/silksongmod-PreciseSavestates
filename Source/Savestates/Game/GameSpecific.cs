@@ -59,6 +59,10 @@ public static class GameSpecific {
         ],
         // native handles (MaterialPropertyBlock.m_Ptr, ...) dangle hen owner is destroyed by scene reload
         ExactFieldTypesToIgnore = [typeof(Component), typeof(IntPtr), typeof(UIntPtr)],
+        IncludeStatics = new Dictionary<Type, string[]> {
+            // set on death, reset only by a scene load's SceneInit
+            { typeof(HeroBox), [nameof(HeroBox.Inactive)] },
+        },
         FieldAllowlist = new Dictionary<Type, string[]> {
             { typeof(Transform), [nameof(Transform.localPosition), nameof(Transform.localRotation), nameof(Transform.localScale)] },
             { typeof(Rigidbody2D), [nameof(Rigidbody2D.position), nameof(Rigidbody2D.linearVelocity), nameof(Rigidbody2D.gravityScale), nameof(Rigidbody2D.bodyType)] },

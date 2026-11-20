@@ -23,6 +23,8 @@ public class CustomizableContractResolver : DefaultContractResolver {
 
     public Dictionary<Type, string[]> FieldAllowlist = new();
     public Dictionary<Type, string[]> FieldDenylist = new();
+    // static members serialized with each instance of the type
+    public Dictionary<Type, string[]> IncludeStatics = new();
 
     // Exact type match for custom converters
     public Dictionary<Type, JsonConverter> PropertyConverters = new();
@@ -39,6 +41,14 @@ public class CustomizableContractResolver : DefaultContractResolver {
 
         for (var ty = objectType; ty != typeof(object) && ty != null; ty = ty.BaseType) {
             var typeStem = ty.IsGenericType ? ty.GetGenericTypeDefinition() : ty;
+            if (IncludeStatics.TryGetValue(typeStem, out var statics)) {
+                foreach (var name in statics) {
+                    list.Add((MemberInfo?)ty.GetField(name, ReflectionExtension.StaticAnyVisibility | BindingFlags.DeclaredOnly)
+                             ?? ty.GetProperty(name, ReflectionExtension.StaticAnyVisibility | BindingFlags.DeclaredOnly)
+                             ?? throw new MissingMemberException(ty.FullName, name));
+                }
+            }
+
             if (FieldAllowlist.TryGetValue(typeStem, out var allowlist)) {
                 list.AddRange(allowlist
                     .Select(fieldName => {
