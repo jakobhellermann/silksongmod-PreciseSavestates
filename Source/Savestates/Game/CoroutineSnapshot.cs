@@ -12,49 +12,85 @@ using UnityEngine;
 
 namespace PreciseSavestates.Savestates.Game;
 
+public enum CoroutineYield {
+    Seconds,
+    Frame,
+    FixedUpdate,
+}
+
 // Coroutines don't survive a load. For registered game coroutines whose progress is gameplay state, the iterator's
-// fields and the rest of its current WaitForSeconds are captured, and a fresh iterator in that state resumes after it
-[HarmonyPatch]
+// fields and its current yield are captured, and a fresh iterator in that state resumes after the same yield
 public class CoroutineSnapshot {
     public required string Owner;
     public required string Method;
     public required JObject Fields;
+    public CoroutineYield Yield;
     public float Wait;
     public float Remaining;
 
-    private static readonly MethodInfo[] registered = [
-        AccessTools.Method(typeof(BattleScene), nameof(BattleScene.DoStartBattle)),
-        AccessTools.Method(typeof(BattleScene), nameof(BattleScene.StartWave)),
-        AccessTools.Method(typeof(BattleScene), nameof(BattleScene.EndBattle)),
+    // the owner's field holding the running Coroutine, which the game uses to check or stop it
+    private record Registration(MethodInfo Method, FieldInfo? Handle = null);
+
+    private static readonly Registration[] registered = [
+        new(AccessTools.Method(typeof(BattleScene), nameof(BattleScene.DoStartBattle))),
+        new(AccessTools.Method(typeof(BattleScene), nameof(BattleScene.StartWave))),
+        new(AccessTools.Method(typeof(BattleScene), nameof(BattleScene.EndBattle))),
+        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.Invulnerable)),
+            AccessTools.Field(typeof(HeroController), nameof(HeroController.hazardInvulnRoutine))),
+        new(AccessTools.Method(typeof(Crawler), nameof(Crawler.Crawl)),
+            AccessTools.Field(typeof(Crawler), nameof(Crawler.crawlRoutine))),
+        // waits on GameManager.FreezeMoment, which can't be resumed: only warns when saved during a hit freeze
+        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.StartRecoil)),
+            AccessTools.Field(typeof(HeroController), nameof(HeroController.recoilRoutine))),
     ];
 
-    private static readonly Dictionary<Type, MethodInfo> iteratorMethods =
-        registered.ToDictionary(method => AccessTools.EnumeratorMoveNext(method).DeclaringType!);
+    private static readonly Dictionary<Type, Registration> registrations =
+        registered.ToDictionary(r => AccessTools.EnumeratorMoveNext(r.Method).DeclaringType!);
 
     private static readonly FieldInfo waitSeconds =
         typeof(WaitForSeconds).GetFieldInfo("m_Seconds", ReflectionExtension.InstanceAnyVisibility)
         ?? throw new MissingFieldException(nameof(WaitForSeconds), "m_Seconds");
 
-    // running iterators with when their current wait started and how long it is
-    private static readonly Dictionary<IEnumerator, (float start, float seconds)> running = [];
+    // a running iterator's current yield; for WaitForSeconds also when it started and how long it is
+    private record struct Pending(CoroutineYield? Yield, float Start, float Seconds, object? Unsupported);
 
-    private static IEnumerable<MethodBase> TargetMethods() => registered.Select(AccessTools.EnumeratorMoveNext);
+    private static readonly Dictionary<IEnumerator, Pending> running = [];
 
-    private static void Postfix(IEnumerator __instance, bool __result) {
-        if (!__result) {
-            running.Remove(__instance);
-        } else if (__instance.Current is WaitForSeconds wait) {
-            running[__instance] = (Time.time, (float)waitSeconds.GetValue(wait));
-        } else {
-            // throwing would abort the game's coroutine
-            Log.Error($"{__instance.GetType().Name} yielded {__instance.Current}, only WaitForSeconds can be resumed");
-            running.Remove(__instance);
+    // coroutines this class started, which StopCoroutine(iterator) can't reach since a wrapper drives them
+    private static readonly Dictionary<IEnumerator, Coroutine> resumed = [];
+
+    [HarmonyPatch]
+    private static class Tracking {
+        private static IEnumerable<MethodBase> TargetMethods() => registered.Select(r => AccessTools.EnumeratorMoveNext(r.Method));
+
+        private static void Postfix(IEnumerator __instance, bool __result) {
+            if (!__result) {
+                running.Remove(__instance);
+                return;
+            }
+
+            // StopCoroutine ends an iterator without a last MoveNext, but a handle field holds one coroutine per owner
+            if (!running.ContainsKey(__instance) && registrations[__instance.GetType()].Handle is { } handle) {
+                var owner = OwnerField(__instance.GetType()).GetValue(__instance);
+                foreach (var stale in running.Keys.Where(it => registrations[it.GetType()].Handle == handle
+                                                             && OwnerField(it.GetType()).GetValue(it) == owner).ToList()) {
+                    running.Remove(stale);
+                    resumed.Remove(stale);
+                }
+            }
+
+            running[__instance] = __instance.Current switch {
+                WaitForSeconds wait => new Pending(CoroutineYield.Seconds, Time.time, (float)waitSeconds.GetValue(wait), null),
+                null => new Pending(CoroutineYield.Frame, 0, 0, null),
+                WaitForFixedUpdate => new Pending(CoroutineYield.FixedUpdate, 0, 0, null),
+                var other => new Pending(null, 0, 0, other),
+            };
         }
     }
 
     public static List<CoroutineSnapshot> Of(Func<GameObject, bool> captured) {
         var snapshots = new List<CoroutineSnapshot>();
-        foreach (var (iterator, wait) in running.ToList()) {
+        foreach (var (iterator, pending) in running.ToList()) {
             var owner = (MonoBehaviour)OwnerField(iterator.GetType()).GetValue(iterator);
             // deactivating the owner's object stops its coroutines for good
             if (!owner || !owner.gameObject.activeInHierarchy) {
@@ -63,42 +99,79 @@ public class CoroutineSnapshot {
             }
             if (!captured(owner.gameObject)) continue;
 
+            var method = registrations[iterator.GetType()].Method;
+            var name = $"{method.DeclaringType!.Name}.{method.Name}";
+            if (pending.Yield is not { } yield) {
+                Log.Error($"Not capturing coroutine {name} on {ObjectUtils.ObjectPath(owner.gameObject)}: it yielded {pending.Unsupported}");
+                continue;
+            }
+
             var fields = (JObject)SnapshotSerializer.Snapshot(iterator);
             fields.Remove("<>2__current");
             fields.Remove("<>4__this");
-            var method = iteratorMethods[iterator.GetType()];
             snapshots.Add(new CoroutineSnapshot {
                 Owner = ObjectUtils.ObjectPath(owner.gameObject),
-                Method = $"{method.DeclaringType!.Name}.{method.Name}",
+                Method = name,
                 Fields = fields,
-                Wait = wait.seconds,
-                Remaining = Mathf.Max(0f, wait.seconds - (Time.time - wait.start)),
+                Yield = yield,
+                Wait = pending.Seconds,
+                Remaining = Mathf.Max(0f, pending.Seconds - (Time.time - pending.Start)),
             });
         }
         return snapshots;
     }
 
+    // a snapshot restores the coroutines that ran at capture, so ones running now must not continue next to them
+    public static void StopRunning() {
+        foreach (var iterator in running.Keys.ToList()) {
+            var owner = (MonoBehaviour)OwnerField(iterator.GetType()).GetValue(iterator);
+            if (owner) {
+                if (resumed.TryGetValue(iterator, out var coroutine)) {
+                    owner.StopCoroutine(coroutine);
+                } else {
+                    owner.StopCoroutine(iterator);
+                }
+
+                registrations[iterator.GetType()].Handle?.SetValue(owner, null);
+            }
+        }
+
+        running.Clear();
+        resumed.Clear();
+    }
+
     public void Restore() {
-        var (iteratorType, method) = iteratorMethods.Single(m => $"{m.Value.DeclaringType!.Name}.{m.Value.Name}" == Method);
-        if (ObjectUtils.LookupPath(Owner)?.GetComponent(method.DeclaringType) is not MonoBehaviour owner) {
+        var (iteratorType, registration) = registrations.Single(r => $"{r.Value.Method.DeclaringType!.Name}.{r.Value.Method.Name}" == Method);
+        if (ObjectUtils.LookupPath(Owner)?.GetComponent(registration.Method.DeclaringType) is not MonoBehaviour owner) {
             Log.Error($"Savestate stored coroutine {Method} on {Owner}, which does not exist at load time");
             return;
         }
 
-        Log.Info($"- Resuming {Method} on {Owner} after {Remaining:F2}s");
+        Log.Info($"- Resuming {Method} on {Owner} after {Yield} {(Yield == CoroutineYield.Seconds ? $"{Remaining:F2}s" : "")}");
         var iterator = (IEnumerator)Activator.CreateInstance(iteratorType, 0);
         OwnerField(iteratorType).SetValue(iterator, owner);
         SnapshotSerializer.Populate(iterator, Fields);
-        running[iterator] = (Time.time - (Wait - Remaining), Wait);
-        owner.StartCoroutine(AfterWait(Remaining, iterator));
+        running[iterator] = new Pending(Yield, Time.time - (Wait - Remaining), Wait, null);
+
+        var coroutine = owner.StartCoroutine(Resume(iterator));
+        resumed[iterator] = coroutine;
+        registration.Handle?.SetValue(owner, coroutine);
     }
 
     private static FieldInfo OwnerField(Type iteratorType) =>
         iteratorType.GetFieldInfo("<>4__this", ReflectionExtension.InstanceAnyVisibility)
         ?? throw new MissingFieldException(iteratorType.Name, "<>4__this");
 
-    private static IEnumerator AfterWait(float remaining, IEnumerator iterator) {
-        yield return new WaitForSeconds(remaining);
-        yield return iterator;
+    private IEnumerator Resume(IEnumerator iterator) {
+        yield return Yield switch {
+            CoroutineYield.Seconds => new WaitForSeconds(Remaining),
+            CoroutineYield.Frame => null,
+            CoroutineYield.FixedUpdate => new WaitForFixedUpdate(),
+            _ => throw new ArgumentOutOfRangeException(nameof(Yield), Yield, null),
+        };
+
+        while (iterator.MoveNext()) {
+            yield return iterator.Current;
+        }
     }
 }

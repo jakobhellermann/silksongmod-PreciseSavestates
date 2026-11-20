@@ -174,6 +174,7 @@ internal static class DebugModIntegration {
             // they finish loads a second copy that is never unloaded. Only load what they didn't.
             await WaitForSceneReady();
             await SavestateLogic.PreloadAdditiveScenes(savestate.AdditiveScenes);
+            CoroutineSnapshot.StopRunning();
             SavestateLogic.ApplySnapshot(savestate, rebaseTimes: true);
         } catch (Exception e) {
             Log.Error($"[DebugModIntegration] Failed to restore enemy snapshot: {e}");

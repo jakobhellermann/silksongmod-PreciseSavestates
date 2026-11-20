@@ -69,7 +69,7 @@ public static class SavestateLogic {
         var sceneBehaviours = new List<ComponentSnapshot>();
         var gameObjectSnapshots = new List<GameObjectSnapshot>();
         var fsmSnapshots = new List<PlayMakerFsmSnapshot>();
-        List<CoroutineSnapshot>? coroutineSnapshots = null;
+        var coroutineSnapshots = new List<CoroutineSnapshot>();
         var audioTableSnapshots = new List<RandomAudioTableSnapshot>();
 
         if (filter.HasFlag(SavestateFilter.Player)) {
@@ -86,6 +86,8 @@ public static class SavestateLogic {
             foreach (var fsm in HeroFsms(player)) {
                 fsmSnapshots.Add(PlayMakerFsmSnapshot.Of(fsm));
             }
+
+            coroutineSnapshots.AddRange(CoroutineSnapshot.Of(go => go == player.gameObject));
 
             // Scriptable objects, survives scene load
             audioTableSnapshots.AddRange(HeroAudioTables(player).Select(RandomAudioTableSnapshot.Of));
@@ -117,13 +119,16 @@ public static class SavestateLogic {
                 if (hm.TryGetComponent<Rigidbody2D>(out var rb)) {
                     AddComponent(rb, "hm.Rigidbody2D");
                 }
+                if (hm.TryGetComponent<Crawler>(out var crawler)) {
+                    AddComponent(crawler, "hm.Crawler");
+                }
             }
 
             // FSM-anchored snapshots
             var additiveScenes = CurrentAdditiveScenes();
             var sceneNames = new HashSet<string> { gm.sceneName };
             sceneNames.UnionWith(additiveScenes);
-            coroutineSnapshots = CoroutineSnapshot.Of(go => sceneNames.Contains(go.scene.name));
+            coroutineSnapshots.AddRange(CoroutineSnapshot.Of(go => sceneNames.Contains(go.scene.name)));
 
             var seenFsmObjects = new HashSet<GameObject>();
             var gameObjectTargets = new HashSet<GameObject>();

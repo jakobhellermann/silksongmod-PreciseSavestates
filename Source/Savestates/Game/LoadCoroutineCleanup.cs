@@ -13,6 +13,7 @@ namespace PreciseSavestates.Savestates.Game;
 
 internal static class LoadCoroutineCleanup {
     public static void Run() {
+        CoroutineSnapshot.StopRunning();
         StopHeroDeathCoroutines();
         StopPendingScenePreloads();
         ClearDeathVisuals();
@@ -57,15 +58,10 @@ internal static class LoadCoroutineCleanup {
             return;
         }
 
-        foreach (var routine in new[] { hero.hazardRespawnRoutine, hero.hazardInvulnRoutine }) {
-            if (routine != null) {
-                hero.StopCoroutine(routine);
-            }
+        if (hero.hazardRespawnRoutine != null) {
+            hero.StopCoroutine(hero.hazardRespawnRoutine);
+            hero.hazardRespawnRoutine = null;
         }
-
-        // iframes don't work when the coroutine is still set
-        hero.hazardRespawnRoutine = null;
-        hero.hazardInvulnRoutine = null;
 
         foreach (var routine in DeathCoroutines.Running) {
             hero.StopCoroutine(routine);
