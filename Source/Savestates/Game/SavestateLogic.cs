@@ -56,12 +56,33 @@ public static class SavestateLogic {
 
 
     public static Savestate Create(SavestateFilter filter) {
+        var gm = GameManager.instance;
+        if (gm.GameState is not (GameState.PLAYING or GameState.PAUSED)) {
+            throw new Exception($"Can't create savestate in state {gm.GameState}");
+        }
+
+        // the pause menu stops the hero's input, which a load into the running game must not keep: capture her as
+        // HeroController.UnPause would leave her
+        var hero = HeroController.UnsafeInstance;
+        if (gm.GameState != GameState.PAUSED) {
+            return CreateInner(filter);
+        }
+
+        var (wasPaused, wasAccepting) = (hero.cState.isPaused, hero.acceptingInput);
+        hero.cState.isPaused = false;
+        hero.acceptingInput = !hero.controlReqlinquished;
+        try {
+            return CreateInner(filter);
+        } finally {
+            hero.cState.isPaused = wasPaused;
+            hero.acceptingInput = wasAccepting;
+        }
+    }
+
+    private static Savestate CreateInner(SavestateFilter filter) {
         using var phases = LoadstoneInterop.Phases(TraceCategory);
         phases.Enter("create: player");
         var gm = GameManager.instance;
-        if (gm.GameState != GameState.PLAYING) {
-            throw new Exception($"Can't create savestate in state {gm.GameState}");
-        }
 
         var player = HeroController.UnsafeInstance;
 
