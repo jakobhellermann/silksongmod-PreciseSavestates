@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using HarmonyLib;
 using JetBrains.Annotations;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace PreciseSavestates.Savestates.Game;
 
@@ -47,9 +46,23 @@ internal static class LoadCoroutineCleanup {
 
     // A started preload issues its load a frame later, i.e. after ours (deadlock, see above); LoadRoutine is its only coroutine
     private static void StopPendingScenePreloads() {
-        foreach (var preloader in Object.FindObjectsByType<ScenePreloader>(FindObjectsSortMode.None)) {
-            preloader.StopAllCoroutines();
+        foreach (var preloader in StartedPreloaders.All) {
+            if (preloader) {
+                preloader.StopAllCoroutines();
+            }
         }
+
+        StartedPreloaders.All.Clear();
+    }
+
+    [HarmonyPatch]
+    [PublicAPI]
+    private static class StartedPreloaders {
+        public static readonly HashSet<ScenePreloader> All = [];
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(ScenePreloader), nameof(ScenePreloader.StartPreload))]
+        private static void StartPreload(ScenePreloader __instance) => All.Add(__instance);
     }
 
     private static void StopHeroDeathCoroutines() {

@@ -358,12 +358,7 @@ public static class SavestateLogic {
                 gameObjectTargets.UnionWith(new[] { plate.touchParticles, plate.endParticles }.Where(go => go));
             }
 
-            foreach (var battleScene in UnityEngine.Object.FindObjectsByType<BattleScene>(FindObjectsInactive.Include,
-                         FindObjectsSortMode.None)) {
-                if (!battleScene) {
-                    continue;
-                }
-
+            foreach (var battleScene in SceneComponents<BattleScene>()) {
                 AddComponent(battleScene, "battleScene");
                 // toggled from C#
                 gameObjectTargets.UnionWith(new[] {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using PreciseSavestates.Source;
@@ -42,7 +43,7 @@ public class MusicSnapshot {
 
         var am = GameManager.instance.AudioManager;
         if (Cue != null) {
-            var cue = Resources.FindObjectsOfTypeAll<MusicCue>().FirstOrDefault(c => c.name == Cue);
+            var cue = LoadedCue(Cue);
             if (cue) {
                 am.ApplyMusicCue(cue, 0f, 0f, applySnapshot: false);
             } else {
@@ -51,8 +52,7 @@ public class MusicSnapshot {
         }
 
         if (MixerSnapshot != null) {
-            var snapshot = Resources.FindObjectsOfTypeAll<AudioMixerSnapshot>()
-                .FirstOrDefault(s => s.name == MixerSnapshot && s.audioMixer.name == MixerTracker.MusicMixer);
+            var snapshot = am.musicMixer.FindSnapshot(MixerSnapshot);
             if (!snapshot) {
                 throw new Exception($"Music mixer snapshot '{MixerSnapshot}' not found");
             }
@@ -60,6 +60,21 @@ public class MusicSnapshot {
             // sets currentMusicSnapshot too, which every later blend of the music mixer returns to
             am.ApplyMusicSnapshot(snapshot, 0f, 0f);
         }
+    }
+
+    private static readonly Dictionary<string, MusicCue> cues = [];
+
+    private static MusicCue? LoadedCue(string name) {
+        if (cues.TryGetValue(name, out var cached) && cached) {
+            return cached;
+        }
+
+        var cue = Resources.FindObjectsOfTypeAll<MusicCue>().FirstOrDefault(c => c.name == name);
+        if (cue) {
+            cues[name] = cue;
+        }
+
+        return cue;
     }
 
     [HarmonyPatch]
