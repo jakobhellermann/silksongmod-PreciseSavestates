@@ -28,8 +28,9 @@ public class CoroutineSnapshot {
     public float Wait;
     public float Remaining;
 
-    // the owner's field holding the running Coroutine, which the game uses to check or stop it
-    private record Registration(MethodInfo Method, FieldInfo? Handle = null);
+    // Handle: the owner's field holding the running Coroutine, which the game uses to check or stop it.
+    // Cancel: the owner's method that stops it through the handle and undoes its effects
+    private record Registration(MethodInfo Method, FieldInfo? Handle = null, MethodInfo? Cancel = null);
 
     private static readonly Registration[] registered = [
         new(AccessTools.Method(typeof(BattleScene), nameof(BattleScene.DoStartBattle))),
@@ -39,6 +40,9 @@ public class CoroutineSnapshot {
             AccessTools.Field(typeof(HeroController), nameof(HeroController.hazardInvulnRoutine))),
         new(AccessTools.Method(typeof(Crawler), nameof(Crawler.Crawl)),
             AccessTools.Field(typeof(Crawler), nameof(Crawler.crawlRoutine))),
+        new(AccessTools.Method(typeof(CogMultiHitter), nameof(CogMultiHitter.DelayEnd)),
+            AccessTools.Field(typeof(CogMultiHitter), nameof(CogMultiHitter.delayRoutine)),
+            AccessTools.Method(typeof(CogMultiHitter), nameof(CogMultiHitter.CancelDelay))),
         // waits on GameManager.FreezeMoment, which can't be resumed: only warns when saved during a hit freeze
         new(AccessTools.Method(typeof(HeroController), nameof(HeroController.StartRecoil)),
             AccessTools.Field(typeof(HeroController), nameof(HeroController.recoilRoutine))),
@@ -125,15 +129,23 @@ public class CoroutineSnapshot {
     public static void StopRunning() {
         foreach (var iterator in running.Keys.ToList()) {
             var owner = (MonoBehaviour)OwnerField(iterator.GetType()).GetValue(iterator);
-            if (owner) {
-                if (resumed.TryGetValue(iterator, out var coroutine)) {
-                    owner.StopCoroutine(coroutine);
-                } else {
-                    owner.StopCoroutine(iterator);
-                }
-
-                registrations[iterator.GetType()].Handle?.SetValue(owner, null);
+            var registration = registrations[iterator.GetType()];
+            if (!owner) {
+                continue;
             }
+
+            if (registration.Cancel != null) {
+                registration.Cancel.Invoke(owner, null);
+                continue;
+            }
+
+            if (resumed.TryGetValue(iterator, out var coroutine)) {
+                owner.StopCoroutine(coroutine);
+            } else {
+                owner.StopCoroutine(iterator);
+            }
+
+            registration.Handle?.SetValue(owner, null);
         }
 
         running.Clear();
