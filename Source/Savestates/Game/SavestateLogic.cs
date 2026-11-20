@@ -538,9 +538,7 @@ public static class SavestateLogic {
         }
 
         // a scene preload activated above (PlayerDead's respawn scene) stays loaded unless a scene load unloads it
-        var inPlace = !loadMode.HasFlag(SavestateLoadMode.ReloadScene) && savestate.Scene == gm.sceneName
-                      && CurrentAdditiveScenes().ToHashSet().SetEquals(savestate.AdditiveScenes ?? [])
-                      && !HasDestroyedTarget(savestate);
+        var inPlace = CanApplyInPlace(savestate, loadMode);
 
         var sw = Stopwatch.StartNew();
         if (hasScene) {
@@ -674,6 +672,11 @@ public static class SavestateLogic {
         }
         Log.Info($"- Recycled {spawned.Count} spawned objects");
     }
+
+    internal static bool CanApplyInPlace(Savestate savestate, SavestateLoadMode loadMode) =>
+        !loadMode.HasFlag(SavestateLoadMode.ReloadScene) && savestate.Scene == GameManager.instance.sceneName
+        && CurrentAdditiveScenes().ToHashSet().SetEquals(savestate.AdditiveScenes ?? [])
+        && !HasDestroyedTarget(savestate);
 
     // a destroyed object (a defeated boss) only comes back with a scene load
     private static bool HasDestroyedTarget(Savestate savestate) {
