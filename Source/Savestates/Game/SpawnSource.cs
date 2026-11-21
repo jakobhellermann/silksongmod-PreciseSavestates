@@ -67,7 +67,9 @@ public sealed class PoolSpawn {
         "Block Hit v2",
     ];
 
-    public static bool IsIgnored(GameObject prefab) => ignored.Contains(prefab.name);
+    // HUD popups live as long as their display coroutine, which isn't restored, so a respawned one never goes away
+    public static bool IsIgnored(GameObject prefab) =>
+        ignored.Contains(prefab.name) || prefab.GetComponent<UIMsgPopupBaseBase>();
 
     public required string PrefabName;
     // tells apart equally named prefabs, like the two Audio Player Actors
