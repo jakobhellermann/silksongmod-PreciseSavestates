@@ -29,10 +29,22 @@ public static class ObjectUtils {
 
     internal static string HierarchyPath(Transform transform) {
         List<string> segments = [];
+        var jumps = 0;
         var current = transform;
         while (current != null) {
             var parent = current.parent;
             var next = parent != null ? parent : DetachedRoots.OriginalParent(current);
+
+            // Song Handmaiden detaches its Rest Pivot and then moves itself under it, so paths below skip the pivot
+            if (parent == null && next != null && segments.Count > 0 && next.IsChildOf(current)) {
+                break;
+            }
+
+            // an acyclic path jumps at most once per detached root
+            if (parent == null && next != null && ++jumps > DetachedRoots.Count) {
+                segments.Reverse();
+                throw new InvalidOperationException($"Cyclic original parents of detached roots: {segments.Join(delimiter: "/")}");
+            }
 
             segments.Add(next == null && IsRootSpawn(current.gameObject)
                 ? $"{current.name}{SpawnIndexSeparator}{RootSpawnIndex(current.gameObject)}"

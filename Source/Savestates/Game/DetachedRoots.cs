@@ -14,6 +14,8 @@ internal static class DetachedRoots {
 
     public static bool IsDetached(Transform root) => originalParents.ContainsKey(root);
 
+    public static int Count => originalParents.Count;
+
     public static Transform? OriginalParent(Transform root) =>
         originalParents.TryGetValue(root, out var parent) && parent ? parent : null;
 
@@ -21,15 +23,20 @@ internal static class DetachedRoots {
         foreach (var (root, parent) in originalParents) {
             if (!root || !parent || root.gameObject.scene != scene) continue;
 
-            var origin = $"{ObjectUtils.HierarchyPath(parent)}/{root.name}";
-            if (path == origin) return root.gameObject;
-            if (!path.StartsWith(origin + "/")) continue;
-
-            var child = root.Find(path[(origin.Length + 1)..]);
-            if (child != null) return child.gameObject;
+            var parentPath = ObjectUtils.HierarchyPath(parent);
+            if (Resolve(root, $"{parentPath}/{root.name}", path) is { } inRoot) return inRoot;
+            if (parent.IsChildOf(root) && Resolve(parent, parentPath, path) is { } inWrapped) return inWrapped;
         }
 
         return null;
+    }
+
+    private static GameObject? Resolve(Transform transform, string transformPath, string path) {
+        if (path == transformPath) return transform.gameObject;
+        if (!path.StartsWith(transformPath + "/")) return null;
+
+        var child = transform.Find(path[(transformPath.Length + 1)..]);
+        return child != null ? child.gameObject : null;
     }
 
 #if DEBUG
