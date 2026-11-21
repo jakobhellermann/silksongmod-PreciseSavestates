@@ -46,6 +46,10 @@ public static class AbsoluteTimeRebase {
         }
     }
 
+    public static void RebaseStatics(double delta) {
+        TinkEffect._nextTinkTime += delta;
+    }
+
     /// Shifts the named float variables any action stores `Time.time` into, plus such inline values in the
     /// active state (inline values of other states get rewritten on entry).
     public static void RebaseFsm(Fsm fsm, double delta) {
@@ -107,6 +111,7 @@ public static class AbsoluteTimeRebase {
             RebaseHero(hero, delta);
         }
         RebaseFsms(PlayMakerFSM.FsmList, delta);
+        RebaseStatics(delta);
     }
 
     private static FsmFloat? AbsoluteTimeStore(FsmStateAction action) => action switch {

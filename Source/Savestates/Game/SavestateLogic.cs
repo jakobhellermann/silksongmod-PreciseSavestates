@@ -442,6 +442,7 @@ public static class SavestateLogic {
             GameTime = Time.time,
             GameFrameCount = Time.frameCount,
             FixedUpdateCycle = CustomPlayerLoop.FixedUpdateCycle,
+            Statics = StaticFieldSnapshot.Capture(),
             HazardRespawn = HazardRespawnSnapshot.Of(PlayerData.instance),
             Music = filter.HasFlag(SavestateFilter.Music) ? MusicSnapshot.Of(gm.AudioManager) : null,
             Coroutines = coroutineSnapshots,
@@ -950,6 +951,10 @@ public static class SavestateLogic {
             CustomPlayerLoop.FixedUpdateCycle = fixedUpdateCycle;
         }
 
+        if (savestate.Statics is { } statics) {
+            StaticFieldSnapshot.Restore(statics);
+        }
+
         // must run after scene entry
         savestate.HazardRespawn?.Restore();
 
@@ -978,6 +983,9 @@ public static class SavestateLogic {
             AbsoluteTimeRebase.RebaseFsms(restoredFsms, delta);
             AbsoluteTimeRebase.RebaseCurveAnimators(restoredCurveAnimators, delta);
             AbsoluteTimeRebase.RebaseBreakables(restoredBreakables, delta);
+            if (savestate.Statics != null) {
+                AbsoluteTimeRebase.RebaseStatics(delta);
+            }
         }
 
         timing?.Add("apply", applyTotal.ElapsedMilliseconds);

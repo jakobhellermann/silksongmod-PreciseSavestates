@@ -28,6 +28,7 @@ public class Savestate {
     public float? GameTime;
     public int? GameFrameCount;
     public int? FixedUpdateCycle; // CustomPlayerLoop.FixedUpdateCycle
+    public Dictionary<string, JToken>? Statics;
 
     // Separated from component snapshot, due to required load order
     public JToken? PlayerData;
