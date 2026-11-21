@@ -16,6 +16,7 @@ public enum CoroutineYield {
     Seconds,
     Frame,
     FixedUpdate,
+    EndOfFrame,
     // another coroutine, which isn't restored: resumes as if it had finished
     Coroutine,
 }
@@ -48,6 +49,7 @@ public class CoroutineSnapshot {
         // waits on GameManager.FreezeMoment, so a load during a hit freeze skips the rest of the freeze
         new(AccessTools.Method(typeof(HeroController), nameof(HeroController.StartRecoil)),
             AccessTools.Field(typeof(HeroController), nameof(HeroController.recoilRoutine))),
+        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.HazardRespawn))),
     ];
 
     private static readonly Dictionary<Type, Registration> registrations =
@@ -89,6 +91,7 @@ public class CoroutineSnapshot {
                 WaitForSeconds wait => new Pending(CoroutineYield.Seconds, Time.time, (float)waitSeconds.GetValue(wait), null),
                 null => new Pending(CoroutineYield.Frame, 0, 0, null),
                 WaitForFixedUpdate => new Pending(CoroutineYield.FixedUpdate, 0, 0, null),
+                WaitForEndOfFrame => new Pending(CoroutineYield.EndOfFrame, 0, 0, null),
                 Coroutine => new Pending(CoroutineYield.Coroutine, 0, 0, null),
                 var other => new Pending(null, 0, 0, other),
             };
@@ -182,6 +185,7 @@ public class CoroutineSnapshot {
             CoroutineYield.Seconds => new WaitForSeconds(Remaining),
             CoroutineYield.Frame or CoroutineYield.Coroutine => null,
             CoroutineYield.FixedUpdate => new WaitForFixedUpdate(),
+            CoroutineYield.EndOfFrame => new WaitForEndOfFrame(),
             _ => throw new ArgumentOutOfRangeException(nameof(Yield), Yield, null),
         };
 
