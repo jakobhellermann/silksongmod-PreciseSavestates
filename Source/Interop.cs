@@ -1,5 +1,7 @@
+using System;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
+using Newtonsoft.Json.Linq;
 using PreciseSavestates.Modules;
 using PreciseSavestates.Savestates;
 using PreciseSavestates.Savestates.Game;
@@ -43,6 +45,13 @@ public class Interop(SavestateModule module) {
     public float? LastLoadedGameTime => SavestateModule.LastLoadedGameTime;
     public int? LastLoadedFrameCount => SavestateModule.LastLoadedFrameCount;
     public UnityEngine.Random.State? LastLoadedRandomState => SavestateModule.LastLoadedRandomState;
+
+    /// Stores <paramref name="capture" />'s result as CustomData[<paramref name="key" />] in every created savestate.
+    public void SetCustomDataProvider(string key, Func<JToken> capture) => SavestateLogic.CustomDataProviders[key] = capture;
+
+    /// CustomData[<paramref name="key" />] of the savestate being or last loaded, available as soon as the load starts.
+    public JToken? LastLoadedCustomData(string key) =>
+        SavestateModule.LastLoadedCustomData is { } data && data.TryGetValue(key, out var value) ? value : null;
 
     /// When set, a load restores only the scene + pre-Start save data (PlayerData/SceneData) and holds the rest of
     /// the snapshot as pending; the driver then applies it via <see cref="ApplyPendingSnapshot" /> at a controlled

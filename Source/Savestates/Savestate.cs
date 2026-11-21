@@ -29,6 +29,8 @@ public class Savestate {
     public int? GameFrameCount;
     public int? FixedUpdateCycle; // CustomPlayerLoop.FixedUpdateCycle
     public Dictionary<string, JToken>? Statics;
+    // State of other mods driving the savestate, by mod
+    public Dictionary<string, JToken>? CustomData;
 
     // Separated from component snapshot, due to required load order
     public JToken? PlayerData;

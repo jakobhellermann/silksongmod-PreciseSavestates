@@ -443,6 +443,7 @@ public static class SavestateLogic {
             GameFrameCount = Time.frameCount,
             FixedUpdateCycle = CustomPlayerLoop.FixedUpdateCycle,
             Statics = StaticFieldSnapshot.Capture(),
+            CustomData = CustomDataProviders.Count > 0 ? CustomDataProviders.ToDictionary(p => p.Key, p => p.Value()) : null,
             HazardRespawn = HazardRespawnSnapshot.Of(PlayerData.instance),
             Music = filter.HasFlag(SavestateFilter.Music) ? MusicSnapshot.Of(gm.AudioManager) : null,
             Coroutines = coroutineSnapshots,
@@ -491,6 +492,8 @@ public static class SavestateLogic {
     /// When set, LoadInner restores only the scene + pre-Start save data and holds the rest as PendingSnapshot,
     /// leaving the driver to call ApplyPendingSnapshot later time. Off = restore fully inline (default).
     public static bool DeferSnapshotRestore = false;
+
+    public static readonly Dictionary<string, Func<JToken>> CustomDataProviders = new();
     private static LoadTiming? pendingTiming;
 
     /// <paramref name="rebaseTimes"/>: shift restored absolute timestamps onto the current clock (see AbsoluteTimeRebase).
