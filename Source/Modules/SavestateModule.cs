@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -89,6 +90,9 @@ public class SavestateModule(
     /// resume's restored RNG.
     public static UnityEngine.Random.State? LastLoadedRandomState;
 
+    /// CustomData of the savestate being loaded, set before the load's first frame
+    public static Dictionary<string, JToken>? LastLoadedCustomData;
+
     /// Loads the (first) savestate stored in the given slot/layer. Returns whether one was found and loaded.
     public async Task<bool> LoadSavestate(string? slot = null, string? layer = null, bool rebaseTimes = false,
         SavestateLoadMode? mode = null) {
@@ -169,6 +173,7 @@ public class SavestateModule(
 
         try {
             IsLoadingSavestate = true;
+            LastLoadedCustomData = savestate.CustomData;
 
             await SavestateLogic.Load(savestate, mode ?? loadMode.Value, rebaseTimes);
             LastLoadedGameTime = savestate.GameTime;

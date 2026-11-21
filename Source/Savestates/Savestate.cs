@@ -22,12 +22,14 @@ public class Savestate {
     public List<RandomAudioTableSnapshot>? AudioTableSnapshots;
     public List<GameObjectSnapshot>? GameObjectSnapshots;
     public DialogueSnapshot? Dialogue;
-    
+
     public Random.State? RandomState;
 
     public float? GameTime;
     public int? GameFrameCount;
     public int? FixedUpdateCycle; // CustomPlayerLoop.FixedUpdateCycle
+    // State of other mods driving the savestate, by mod
+    public Dictionary<string, JToken>? CustomData;
 
     // Separated from component snapshot, due to required load order
     public JToken? PlayerData;
