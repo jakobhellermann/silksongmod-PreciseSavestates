@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 namespace PreciseSavestates.Savestates.Game;
 
 public static class GameSpecific {
-    public static IReadOnlyList<JsonConverter> ExtraConverters { get; } = [new Tk2dAnimatorConverter(), new AnimatorConverter(), new Tk2dClipConverter(), new RaycastHit2DConverter(), new ParticleSystemConverter(), new CameraBlurPlaneConverter(), new AudioSourceConverter(), new DelayedEventConverter()];
+    public static IReadOnlyList<JsonConverter> ExtraConverters { get; } = [new Tk2dAnimatorConverter(), new AnimatorConverter(), new Tk2dClipConverter(), new RaycastHit2DConverter(), new ContactPoint2DConverter(), new ParticleSystemConverter(), new CameraBlurPlaneConverter(), new AudioSourceConverter(), new DelayedEventConverter()];
 
     public static CustomizableContractResolver Resolver => new() {
         ContainerTypesToIgnore = [
@@ -87,7 +87,8 @@ public static class GameSpecific {
             { typeof(CurveRotationAnimation), [] },
             { typeof(CurveScaleAnimation), [] },
             // contactsTempStore is refilled on every collision
-            { typeof(NailSlashTerrainThunk), [nameof(NailSlashTerrainThunk.cooldownTime), nameof(NailSlashTerrainThunk.lastThunkFrame), nameof(NailSlashTerrainThunk.collisionQueueStepsLeft)] },
+            { typeof(NailSlashTerrainThunk), [nameof(NailSlashTerrainThunk.cooldownTime), nameof(NailSlashTerrainThunk.lastThunkFrame), nameof(NailSlashTerrainThunk.collisionQueueStepsLeft),
+                nameof(NailSlashTerrainThunk.queuedCollisionGameObject), nameof(NailSlashTerrainThunk.queuedCollisionCount), nameof(NailSlashTerrainThunk.queuedContactsTempStore)] },
             // the targets GenerateTargets derived at tween start, and the progress through them
             { typeof(iTween), ["vector3s", "vector2s", "floats", "colors", "rects", "runningTime", "percentage", "reverse"] },
         },
