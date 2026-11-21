@@ -190,6 +190,9 @@ internal static class DebugModIntegration {
                 return;
             }
 
+            // the snapshot respawns its pool spawns, so the ones from before the load must not stay next to them
+            SavestateLogic.RecycleSpawns();
+
             var (data, field) = RoomSpecificOptions(state);
             if (field.GetValue(data) is not string { Length: > 0 } options) {
                 return;
