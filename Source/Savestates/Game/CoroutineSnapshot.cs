@@ -50,6 +50,8 @@ public class CoroutineSnapshot {
         new(AccessTools.Method(typeof(HeroController), nameof(HeroController.StartRecoil)),
             AccessTools.Field(typeof(HeroController), nameof(HeroController.recoilRoutine))),
         new(AccessTools.Method(typeof(HeroController), nameof(HeroController.HazardRespawn))),
+        new(AccessTools.Method(typeof(HarpoonRingSlideLock), nameof(HarpoonRingSlideLock.DropSequence)),
+            AccessTools.Field(typeof(HarpoonRingSlideLock), nameof(HarpoonRingSlideLock.dropRoutine))),
     ];
 
     private static readonly Dictionary<Type, Registration> registrations =
