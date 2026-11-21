@@ -103,6 +103,8 @@ public static class SavestateLogic {
             // Holds a hit buffered until the next LateFixedUpdate
             AddComponent(player.heroBox, "player.heroBox");
             AddComponent(player.AnimCtrl?.animator, "player animator");
+            // keeps swimming (animation, flow velocity) while it thinks the hero is in water
+            AddComponent(player.GetComponent<HeroWaterController>(), "player water controller");
 
             foreach (var fsm in HeroFsms(player)) {
                 fsmSnapshots.Add(PlayMakerFsmSnapshot.Of(fsm));
