@@ -700,7 +700,7 @@ public static class SavestateLogic {
         }
     }
 
-    private static void RecycleSpawns() {
+    internal static void RecycleSpawns() {
         var spawned = ObjectPool.instance.spawnedObjects.Keys
             .Where(go => go && !go.transform.parent)
             .ToList();
