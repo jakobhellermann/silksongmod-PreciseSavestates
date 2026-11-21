@@ -715,7 +715,37 @@ public static class SavestateLogic {
     internal static bool CanApplyInPlace(Savestate savestate, SavestateLoadMode loadMode) =>
         !loadMode.HasFlag(SavestateLoadMode.ReloadScene) && savestate.Scene == GameManager.instance.sceneName
         && CurrentAdditiveScenes().ToHashSet().SetEquals(savestate.AdditiveScenes ?? [])
-        && !HasDestroyedTarget(savestate);
+        && !HasDestroyedTarget(savestate)
+        && !HasChangedPersistentBool(savestate);
+
+    private static readonly AccessTools.FieldRef<GameManager, Action?> SavePersistentObjects =
+        AccessTools.FieldRefAccess<GameManager, Action?>(nameof(GameManager.SavePersistentObjects));
+
+    // persistent objects only apply their saved value on Start (Hang_08's slide_gate_ring keeps its spike gates open)
+    private static bool HasChangedPersistentBool(Savestate savestate) {
+        if (savestate.SceneData?["persistentBools"]?["serializedList"] is not JArray saved) {
+            return false;
+        }
+
+        var items = SavePersistentObjects(GameManager.instance)?.GetInvocationList()
+            .Select(save => save.Target)
+            .OfType<PersistentBoolItem>()
+            // Hang_04_boss has two Song Pilgrim Maestros sharing one ID
+            .ToLookup(item => (item.GetSceneName(), item.GetId()));
+        if (items == null) {
+            return false;
+        }
+
+        foreach (var entry in saved) {
+            var key = ((string)entry["SceneName"]!, (string)entry["ID"]!);
+            if (items[key].FirstOrDefault(item => item.GetCurrentValue() != (bool)entry["Value"]!) is { } item) {
+                Log.Info($"- {ObjectUtils.ObjectPath(item.gameObject)} changed its persistent value, loading the scene");
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // a destroyed object (a defeated boss) only comes back with a scene load
     private static bool HasDestroyedTarget(Savestate savestate) {
