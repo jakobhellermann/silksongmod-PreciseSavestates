@@ -86,6 +86,8 @@ public static class GameSpecific {
             { typeof(CurveOffsetAnimation), [] },
             { typeof(CurveRotationAnimation), [] },
             { typeof(CurveScaleAnimation), [] },
+            // contactsTempStore is refilled on every collision
+            { typeof(NailSlashTerrainThunk), [nameof(NailSlashTerrainThunk.cooldownTime), nameof(NailSlashTerrainThunk.lastThunkFrame), nameof(NailSlashTerrainThunk.collisionQueueStepsLeft)] },
             // the targets GenerateTargets derived at tween start, and the progress through them
             { typeof(iTween), ["vector3s", "vector2s", "floats", "colors", "rects", "runningTime", "percentage", "reverse"] },
         },

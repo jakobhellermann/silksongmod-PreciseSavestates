@@ -40,6 +40,10 @@ public static class AbsoluteTimeRebase {
                     throw new InvalidOperationException($"{field.Name} is neither float nor double");
             }
         }
+
+        foreach (var thunk in hero.GetComponentsInChildren<NailSlashTerrainThunk>(true)) {
+            thunk.cooldownTime += delta;
+        }
     }
 
     /// Shifts the named float variables any action stores `Time.time` into, plus such inline values in the

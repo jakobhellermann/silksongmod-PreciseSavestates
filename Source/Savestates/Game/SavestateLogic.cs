@@ -105,6 +105,9 @@ public static class SavestateLogic {
             AddComponent(player.AnimCtrl?.animator, "player animator");
             // keeps swimming (animation, flow velocity) while it thinks the hero is in water
             AddComponent(player.GetComponent<HeroWaterController>(), "player water controller");
+            foreach (var thunk in player.GetComponentsInChildren<NailSlashTerrainThunk>(true)) {
+                AddComponent(thunk, "player slash terrain thunk");
+            }
 
             foreach (var fsm in HeroFsms(player)) {
                 fsmSnapshots.Add(PlayMakerFsmSnapshot.Of(fsm));
