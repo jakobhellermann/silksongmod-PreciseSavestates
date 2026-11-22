@@ -35,7 +35,7 @@ public class CoroutineSnapshot {
     /// The MonoBehaviour it runs on, if not its owner
     public string? Runner;
 
-    // Handle: the owner's field holding the running Coroutine, which the game uses to check or stop it.
+    // Handle: the owner's or runner's field holding the running Coroutine, which the game uses to check or stop it.
     // Cancel: the owner's method that stops it through the handle and undoes its effects
     private record Registration(MethodInfo Method, FieldInfo? Handle = null, MethodInfo? Cancel = null);
 
@@ -56,6 +56,8 @@ public class CoroutineSnapshot {
         new(AccessTools.Method(typeof(HeroController), nameof(HeroController.HazardRespawn))),
         // starts PlayerDeadFromHazard a frame after the hazard hit
         new(AccessTools.Method(typeof(HeroController), nameof(HeroController.DieFromHazard))),
+        new(AccessTools.Method(typeof(GameManager), nameof(GameManager.PlayerDeadFromHazard)),
+            AccessTools.Field(typeof(HeroController), nameof(HeroController.hazardRespawnRoutine))),
         new(AccessTools.Method(typeof(HarpoonRingSlideLock), nameof(HarpoonRingSlideLock.DropSequence)),
             AccessTools.Field(typeof(HarpoonRingSlideLock), nameof(HarpoonRingSlideLock.dropRoutine))),
     ];
@@ -169,9 +171,9 @@ public class CoroutineSnapshot {
 
             // StopCoroutine ends an iterator without a last MoveNext, but a handle field holds one coroutine per owner
             if (!running.ContainsKey(__instance) && registrations[__instance.GetType()].Handle is { } handle) {
-                var owner = OwnerField(__instance.GetType()).GetValue(__instance);
+                var holder = HandleHolder(__instance, handle);
                 foreach (var stale in running.Keys.Where(it => registrations[it.GetType()].Handle == handle
-                                                             && OwnerField(it.GetType()).GetValue(it) == owner).ToList()) {
+                                                             && HandleHolder(it, handle) == holder).ToList()) {
                     Forget(stale);
                 }
             }
@@ -192,12 +194,13 @@ public class CoroutineSnapshot {
         var snapshots = new List<CoroutineSnapshot>();
         foreach (var (iterator, pending) in running.ToList()) {
             var owner = (MonoBehaviour)OwnerField(iterator.GetType()).GetValue(iterator);
-            // deactivating the owner's object stops its coroutines for good
-            if (!owner || !owner.gameObject.activeInHierarchy) {
-                running.Remove(iterator);
+            var runner = RunnerOf(iterator);
+            // deactivating the runner's object stops its coroutines for good
+            if (!owner || !runner || !runner!.gameObject.activeInHierarchy) {
+                Forget(iterator);
                 continue;
             }
-            if (!captured(owner.gameObject)) continue;
+            if (!captured(owner.gameObject) && !captured(runner.gameObject)) continue;
 
             var method = registrations[iterator.GetType()].Method;
             var name = $"{method.DeclaringType!.Name}.{method.Name}";
@@ -217,7 +220,7 @@ public class CoroutineSnapshot {
                 Wait = pending.Seconds,
                 Remaining = Mathf.Max(0f, pending.Seconds - (Time.time - pending.Start)),
                 StartFrame = pending.StartFrame,
-                Runner = RunnerOf(iterator) is { } runner && runner != owner ? ObjectUtils.ObjectComponentPath(runner) : null,
+                Runner = runner != owner ? ObjectUtils.ObjectComponentPath(runner) : null,
             });
         }
         return snapshots;
@@ -238,13 +241,14 @@ public class CoroutineSnapshot {
             }
 
             var runner = RunnerOf(iterator)!;
+            var holder = registration.Handle is { } handle ? HandleHolder(iterator, handle) : null;
             if (resumed.TryGetValue(iterator, out var coroutine)) {
                 runner.StopCoroutine(coroutine);
             } else {
                 runner.StopCoroutine(iterator);
             }
 
-            registration.Handle?.SetValue(owner, null);
+            registration.Handle?.SetValue(holder, null);
         }
 
         running.Clear();
@@ -283,7 +287,15 @@ public class CoroutineSnapshot {
         var coroutine = runner.StartCoroutine(new ResumedCoroutine(iterator, firstYield, StartFrame, Wait));
         resumed[iterator] = coroutine;
         handles[coroutine] = iterator;
-        registration.Handle?.SetValue(owner, coroutine);
+        if (registration.Handle is { } handle) {
+            handle.SetValue(HandleHolder(iterator, handle), coroutine);
+        }
+    }
+
+    // HeroController starts GameManager.PlayerDeadFromHazard and keeps it in its own field
+    private static object HandleHolder(IEnumerator iterator, FieldInfo handle) {
+        var owner = OwnerField(iterator.GetType()).GetValue(iterator);
+        return handle.DeclaringType!.IsInstanceOfType(owner) ? owner : RunnerOf(iterator)!;
     }
 
     private static FieldInfo OwnerField(Type iteratorType) =>
