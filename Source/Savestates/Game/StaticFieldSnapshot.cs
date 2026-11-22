@@ -9,9 +9,7 @@ namespace PreciseSavestates.Savestates.Game;
 
 /// Static game state with no captured instance to carry it, keyed by `Type.field`.
 public static class StaticFieldSnapshot {
-    private static readonly FieldInfo[] Fields = [
-        Field(typeof(TinkEffect), nameof(TinkEffect._nextTinkTime)),
-    ];
+    private static IReadOnlyList<FieldInfo> Fields => GameSpecific.StaticFields;
 
     private static FieldInfo Field(Type type, string name) =>
         type.GetFieldInfo(name, ReflectionExtension.StaticAnyVisibility) ?? throw new MissingFieldException(type.FullName, name);
