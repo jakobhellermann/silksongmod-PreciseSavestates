@@ -837,6 +837,9 @@ public static class SavestateLogic {
         }
 
         PendingSnapshot = null;
+        // The frames since the load ran game logic on the old state, which can start coroutines (a hazard death in
+        // the alignment frame)
+        LoadCoroutineCleanup.Run();
         var timing = pendingTiming;
         pendingTiming = null;
         timing?.Mark("deferred");
