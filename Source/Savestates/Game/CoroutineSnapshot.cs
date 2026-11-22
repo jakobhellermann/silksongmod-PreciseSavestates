@@ -30,6 +30,10 @@ public class CoroutineSnapshot {
     public CoroutineYield Yield;
     public float Wait;
     public float Remaining;
+    /// Time.frameCount when the coroutine started
+    public int? StartFrame;
+    /// The MonoBehaviour it runs on, if not its owner
+    public string? Runner;
 
     // Handle: the owner's field holding the running Coroutine, which the game uses to check or stop it.
     // Cancel: the owner's method that stops it through the handle and undoes its effects
@@ -62,7 +66,7 @@ public class CoroutineSnapshot {
         ?? throw new MissingFieldException(nameof(WaitForSeconds), "m_Seconds");
 
     // a running iterator's current yield; for WaitForSeconds also when it started and how long it is
-    private record struct Pending(CoroutineYield? Yield, float Start, float Seconds, object? Unsupported);
+    private record struct Pending(CoroutineYield? Yield, float Start, float Seconds, object? Unsupported, int? StartFrame);
 
     private static readonly Dictionary<IEnumerator, Pending> running = [];
 
@@ -170,13 +174,14 @@ public class CoroutineSnapshot {
                 }
             }
 
+            var startFrame = running.TryGetValue(__instance, out var previous) ? previous.StartFrame : Time.frameCount;
             running[__instance] = __instance.Current switch {
-                WaitForSeconds wait => new Pending(CoroutineYield.Seconds, Time.time, (float)waitSeconds.GetValue(wait), null),
-                null => new Pending(CoroutineYield.Frame, 0, 0, null),
-                WaitForFixedUpdate => new Pending(CoroutineYield.FixedUpdate, 0, 0, null),
-                WaitForEndOfFrame => new Pending(CoroutineYield.EndOfFrame, 0, 0, null),
-                Coroutine => new Pending(CoroutineYield.Coroutine, 0, 0, null),
-                var other => new Pending(null, 0, 0, other),
+                WaitForSeconds wait => new Pending(CoroutineYield.Seconds, Time.time, (float)waitSeconds.GetValue(wait), null, startFrame),
+                null => new Pending(CoroutineYield.Frame, 0, 0, null, startFrame),
+                WaitForFixedUpdate => new Pending(CoroutineYield.FixedUpdate, 0, 0, null, startFrame),
+                WaitForEndOfFrame => new Pending(CoroutineYield.EndOfFrame, 0, 0, null, startFrame),
+                Coroutine => new Pending(CoroutineYield.Coroutine, 0, 0, null, startFrame),
+                var other => new Pending(null, 0, 0, other, startFrame),
             };
         }
     }
@@ -209,6 +214,8 @@ public class CoroutineSnapshot {
                 Yield = yield,
                 Wait = pending.Seconds,
                 Remaining = Mathf.Max(0f, pending.Seconds - (Time.time - pending.Start)),
+                StartFrame = pending.StartFrame,
+                Runner = RunnerOf(iterator) is { } runner && runner != owner ? ObjectUtils.ObjectComponentPath(runner) : null,
             });
         }
         return snapshots;
@@ -228,10 +235,11 @@ public class CoroutineSnapshot {
                 continue;
             }
 
+            var runner = RunnerOf(iterator)!;
             if (resumed.TryGetValue(iterator, out var coroutine)) {
-                owner.StopCoroutine(coroutine);
+                runner.StopCoroutine(coroutine);
             } else {
-                (runners.GetValueOrDefault(iterator) ?? owner).StopCoroutine(iterator);
+                runner.StopCoroutine(iterator);
             }
 
             registration.Handle?.SetValue(owner, null);
@@ -255,9 +263,22 @@ public class CoroutineSnapshot {
         var iterator = (IEnumerator)Activator.CreateInstance(iteratorType, 0);
         OwnerField(iteratorType).SetValue(iterator, owner);
         SnapshotSerializer.Populate(iterator, Fields);
-        running[iterator] = new Pending(Yield, clock - (Wait - Remaining), Wait, null);
+        var runner = owner;
+        if (Runner != null) {
+            runner = ObjectUtils.LookupObjectComponentPath(Runner) as MonoBehaviour
+                     ?? throw new InvalidOperationException($"Savestate stored coroutine {Method} running on {Runner}, which does not exist at load time");
+            runners[iterator] = runner;
+        }
+        running[iterator] = new Pending(Yield, clock - (Wait - Remaining), Wait, null, StartFrame);
 
-        var coroutine = owner.StartCoroutine(Resume(iterator));
+        object? firstYield = Yield switch {
+            CoroutineYield.Seconds => new WaitForSeconds(Remaining),
+            CoroutineYield.Frame or CoroutineYield.Coroutine => null,
+            CoroutineYield.FixedUpdate => new WaitForFixedUpdate(),
+            CoroutineYield.EndOfFrame => new WaitForEndOfFrame(),
+            _ => throw new ArgumentOutOfRangeException(nameof(Yield), Yield, null),
+        };
+        var coroutine = runner.StartCoroutine(new ResumedCoroutine(iterator, firstYield, StartFrame, Wait));
         resumed[iterator] = coroutine;
         handles[coroutine] = iterator;
         registration.Handle?.SetValue(owner, coroutine);
@@ -267,17 +288,35 @@ public class CoroutineSnapshot {
         iteratorType.GetFieldInfo("<>4__this", ReflectionExtension.InstanceAnyVisibility)
         ?? throw new MissingFieldException(iteratorType.Name, "<>4__this");
 
-    private IEnumerator Resume(IEnumerator iterator) {
-        yield return Yield switch {
-            CoroutineYield.Seconds => new WaitForSeconds(Remaining),
-            CoroutineYield.Frame or CoroutineYield.Coroutine => null,
-            CoroutineYield.FixedUpdate => new WaitForFixedUpdate(),
-            CoroutineYield.EndOfFrame => new WaitForEndOfFrame(),
-            _ => throw new ArgumentOutOfRangeException(nameof(Yield), Yield, null),
-        };
+}
 
-        while (iterator.MoveNext()) {
-            yield return iterator.Current;
+/// Continues a restored iterator: first the rest of the yield it was captured in, then the iterator itself
+public class ResumedCoroutine(IEnumerator inner, object? firstYield, int? startFrame, float wait) : IEnumerator {
+    public IEnumerator Inner => inner;
+    /// Time.frameCount when the original coroutine started
+    public int? StartFrame => startFrame;
+    /// The full WaitForSeconds the iterator was captured in, of which the first yield is the rest
+    public float Wait => wait;
+    public bool InFirstYield { get; private set; }
+
+    private bool started;
+
+    public object? Current { get; private set; }
+
+    public bool MoveNext() {
+        if (!started) {
+            started = true;
+            InFirstYield = true;
+            Current = firstYield;
+            return true;
         }
+
+        InFirstYield = false;
+        if (!inner.MoveNext()) return false;
+
+        Current = inner.Current;
+        return true;
     }
+
+    public void Reset() => throw new NotSupportedException();
 }
