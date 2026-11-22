@@ -90,6 +90,10 @@ public static class GameSpecific {
                 nameof(NailSlashTerrainThunk.queuedCollisionGameObject), nameof(NailSlashTerrainThunk.queuedCollisionCount), nameof(NailSlashTerrainThunk.queuedContactsTempStore)] },
             // insideRegions is kept by the regions' trigger enter/exit
             { typeof(UmbrellaWindObject), [nameof(UmbrellaWindObject.IsActive), nameof(UmbrellaWindObject.SelfXSpeed), nameof(UmbrellaWindObject.currentAddSpeed)] },
+            // how far the attack got through its slash animation
+            { typeof(NailAttackBase), [nameof(NailAttackBase.IsDamagerActive), nameof(NailAttackBase.CanDamageEnemies)] },
+            { typeof(NailSlash), [nameof(NailSlash.IsStartingSlash), nameof(NailSlash.IsSlashOut), nameof(NailSlash.animTriggerCounter), nameof(NailSlash.queuedDownspikeBounce)] },
+            { typeof(Downspike), [nameof(Downspike.queuedBounce), nameof(Downspike.bounceTriggerHit)] },
             // the targets GenerateTargets derived at tween start, and the progress through them
             { typeof(iTween), ["vector3s", "vector2s", "floats", "colors", "rects", "runningTime", "percentage", "reverse"] },
         },

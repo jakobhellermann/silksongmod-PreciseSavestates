@@ -110,6 +110,26 @@ public static class SavestateLogic {
             foreach (var thunk in player.GetComponentsInChildren<NailSlashTerrainThunk>(true)) {
                 AddComponent(thunk, "player slash terrain thunk");
             }
+            // the current crest's attacks; an attack enables its colliders from its slash animation's events
+            NailAttackBase?[] attacks = [
+                player.normalSlash, player.alternateSlash, player.upSlash, player.altUpSlash, player.downSlash,
+                player.altDownSlash, player.wallSlash, player.downSpike, player.altDownSpike,
+            ];
+            foreach (var attack in attacks) {
+                if (!attack) continue;
+
+                AddComponent(attack, "player attack");
+                // which colliders the attack already hit
+                AddComponent(attack.enemyDamager, "player attack damager");
+                foreach (var collider in attack!.GetComponents<Collider2D>()) {
+                    AddComponent(collider, "player attack collider");
+                }
+                if (attack.clashTinkPoly) {
+                    AddComponent(attack.clashTinkPoly, "player attack clash tink collider");
+                }
+                AddComponent(attack.GetComponent<MeshRenderer>(), "player attack mesh");
+                AddComponent(attack.GetComponent<tk2dSpriteAnimator>(), "player attack animator");
+            }
 
             foreach (var fsm in HeroFsms(player)) {
                 fsmSnapshots.Add(PlayMakerFsmSnapshot.Of(fsm));
