@@ -72,11 +72,6 @@ internal static class LoadCoroutineCleanup {
             return;
         }
 
-        if (hero.hazardRespawnRoutine != null) {
-            hero.StopCoroutine(hero.hazardRespawnRoutine);
-            hero.hazardRespawnRoutine = null;
-        }
-
         foreach (var routine in DeathCoroutines.Running) {
             hero.StopCoroutine(routine);
         }
