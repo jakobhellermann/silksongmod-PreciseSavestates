@@ -69,6 +69,23 @@ public class CoroutineSnapshot {
     // coroutines this class started, which StopCoroutine(iterator) can't reach since a wrapper drives them
     private static readonly Dictionary<IEnumerator, Coroutine> resumed = [];
 
+    // A coroutine runs on, and only stops through, the MonoBehaviour that started it, which isn't always the iterator's
+    // owner: GameManager starts HeroController.HazardRespawn
+    private static readonly Dictionary<IEnumerator, MonoBehaviour> runners = [];
+
+    [HarmonyPatch]
+    private static class Runners {
+        // before other mods' prefixes, which may wrap the iterator
+        [HarmonyPrefix]
+        [HarmonyPriority(Priority.First)]
+        [HarmonyPatch(typeof(MonoBehaviour), nameof(MonoBehaviour.StartCoroutine), typeof(IEnumerator))]
+        private static void StartCoroutine(MonoBehaviour __instance, IEnumerator routine) {
+            if (routine != null && registrations.ContainsKey(routine.GetType())) {
+                runners[routine] = __instance;
+            }
+        }
+    }
+
     [HarmonyPatch]
     private static class Tracking {
         private static IEnumerable<MethodBase> TargetMethods() => registered.Select(r => AccessTools.EnumeratorMoveNext(r.Method));
@@ -76,6 +93,7 @@ public class CoroutineSnapshot {
         private static void Postfix(IEnumerator __instance, bool __result) {
             if (!__result) {
                 running.Remove(__instance);
+                runners.Remove(__instance);
                 return;
             }
 
@@ -86,6 +104,7 @@ public class CoroutineSnapshot {
                                                              && OwnerField(it.GetType()).GetValue(it) == owner).ToList()) {
                     running.Remove(stale);
                     resumed.Remove(stale);
+                    runners.Remove(stale);
                 }
             }
 
@@ -150,7 +169,7 @@ public class CoroutineSnapshot {
             if (resumed.TryGetValue(iterator, out var coroutine)) {
                 owner.StopCoroutine(coroutine);
             } else {
-                owner.StopCoroutine(iterator);
+                (runners.GetValueOrDefault(iterator) ?? owner).StopCoroutine(iterator);
             }
 
             registration.Handle?.SetValue(owner, null);
@@ -158,6 +177,7 @@ public class CoroutineSnapshot {
 
         running.Clear();
         resumed.Clear();
+        runners.Clear();
     }
 
     public void Restore() {

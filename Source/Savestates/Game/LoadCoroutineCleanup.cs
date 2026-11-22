@@ -186,21 +186,4 @@ internal static class LoadCoroutineCleanup {
             gm.cameraCtrl.fadeFSM.SendEventSafe("FADE SCENE IN");
         }
     }
-
-    // HazardRespawn has no stored handle, so a MoveNext bail is the owner-agnostic way to stop it.
-    [HarmonyPatch]
-    [PublicAPI]
-    private static class HazardRespawnAbort {
-        private static MethodBase TargetMethod() =>
-            AccessTools.EnumeratorMoveNext(AccessTools.Method(typeof(HeroController), nameof(HeroController.HazardRespawn)));
-
-        private static bool Prefix(ref bool __result) {
-            if (!SavestateLogic.IsLoadingSavestate) {
-                return true;
-            }
-
-            __result = false;
-            return false;
-        }
-    }
 }
