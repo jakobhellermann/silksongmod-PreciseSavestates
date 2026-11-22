@@ -34,9 +34,10 @@ public class Interop(SavestateModule module) {
         return module.CreateSavestateToFile(path, filter < 0 ? null : (SavestateFilter)filter);
     }
 
-    /// Loads a savestate directly from an absolute file path (bypassing the slot/layer store).
-    public Task<bool> LoadSavestateFromFile(string path) {
-        return module.LoadSavestateFromFile(path);
+    /// Loads a savestate directly from an absolute file path (bypassing the slot/layer store). With
+    /// <paramref name="reloadScene" /> it reloads the scene even where it could apply in place.
+    public Task<bool> LoadSavestateFromFile(string path, bool reloadScene) {
+        return module.LoadSavestateFromFile(path, reloadScene ? SavestateLoadMode.ReloadScene : null);
     }
 
     /// Shifts all live absolute-time state (hero timers, FSM time-limit variables) by <paramref name="delta" /> seconds.
