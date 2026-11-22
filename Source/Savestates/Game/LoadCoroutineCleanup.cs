@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using HarmonyLib;
 using JetBrains.Annotations;
@@ -14,7 +13,6 @@ internal static class LoadCoroutineCleanup {
     public static void Run() {
         CoroutineSnapshot.StopRunning();
         StopHeroDeathCoroutines();
-        EndFreezeMoments();
         StopPendingScenePreloads();
         ClearDeathVisuals();
     }
@@ -90,49 +88,6 @@ internal static class LoadCoroutineCleanup {
         [HarmonyPostfix]
         [HarmonyPatch(typeof(GameManager), nameof(GameManager.PlayerDead))]
         private static void PlayerDead(IEnumerator __result) => Running.Add(__result);
-    }
-
-    // FreezeMoment holds a TimeManager time control at its slowed scale until its finally releases it, which StopCoroutine skips
-    private static void EndFreezeMoments() {
-        var gm = GameManager.instance;
-        var hero = HeroController.UnsafeInstance;
-        foreach (var routine in FreezeMoments.Running.ToList()) {
-            // its SetTimeScale ramp runs as a child coroutine on the GameManager
-            var current = AccessTools.Field(routine.GetType(), "<>2__current")
-                          ?? throw new MissingFieldException(routine.GetType().FullName, "<>2__current");
-            if (current.GetValue(routine) is Coroutine ramp) {
-                gm.StopCoroutine(ramp);
-            }
-            gm.StopCoroutine(routine);
-            if (hero) {
-                hero.StopCoroutine(routine);
-            }
-            ((IDisposable)routine).Dispose();
-        }
-        FreezeMoments.Running.Clear();
-    }
-
-    [HarmonyPatch]
-    [PublicAPI]
-    private static class FreezeMoments {
-        public static readonly HashSet<IEnumerator> Running = [];
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(GameManager), nameof(GameManager.FreezeMoment), typeof(float), typeof(float), typeof(float), typeof(float), typeof(Action))]
-        private static void Start(IEnumerator __result) => Running.Add(__result);
-
-        [HarmonyPatch]
-        [PublicAPI]
-        private static class Finish {
-            private static MethodBase TargetMethod() => AccessTools.EnumeratorMoveNext(AccessTools.Method(typeof(GameManager),
-                nameof(GameManager.FreezeMoment), [typeof(float), typeof(float), typeof(float), typeof(float), typeof(Action)]));
-
-            private static void Postfix(IEnumerator __instance, bool __result) {
-                if (!__result) {
-                    Running.Remove(__instance);
-                }
-            }
-        }
     }
 
     private static void ClearDeathVisuals() {

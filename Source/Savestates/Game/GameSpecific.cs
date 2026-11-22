@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using HarmonyLib;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using Newtonsoft.Json;
+using PreciseSavestates.Utils;
 using TeamCherry.NestedFadeGroup;
 using TMProOld;
 using UnityEngine;
@@ -15,6 +17,33 @@ using Object = UnityEngine.Object;
 namespace PreciseSavestates.Savestates.Game;
 
 public static class GameSpecific {
+    public static CoroutineRegistration[] Coroutines { get; } = [
+        new(AccessTools.Method(typeof(BattleScene), nameof(BattleScene.DoStartBattle))),
+        new(AccessTools.Method(typeof(BattleScene), nameof(BattleScene.StartWave))),
+        new(AccessTools.Method(typeof(BattleScene), nameof(BattleScene.EndBattle))),
+        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.Invulnerable)),
+            AccessTools.Field(typeof(HeroController), nameof(HeroController.hazardInvulnRoutine))),
+        new(AccessTools.Method(typeof(Crawler), nameof(Crawler.Crawl)),
+            AccessTools.Field(typeof(Crawler), nameof(Crawler.crawlRoutine))),
+        new(AccessTools.Method(typeof(CogMultiHitter), nameof(CogMultiHitter.DelayEnd)),
+            AccessTools.Field(typeof(CogMultiHitter), nameof(CogMultiHitter.delayRoutine)),
+            AccessTools.Method(typeof(CogMultiHitter), nameof(CogMultiHitter.CancelDelay))),
+        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.StartRecoil)),
+            AccessTools.Field(typeof(HeroController), nameof(HeroController.recoilRoutine))),
+        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.HazardRespawn))),
+        // starts PlayerDeadFromHazard a frame after the hazard hit
+        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.DieFromHazard))),
+        new(AccessTools.Method(typeof(GameManager), nameof(GameManager.PlayerDeadFromHazard)),
+            AccessTools.Field(typeof(HeroController), nameof(HeroController.hazardRespawnRoutine))),
+        new(AccessTools.Method(typeof(HarpoonRingSlideLock), nameof(HarpoonRingSlideLock.DropSequence)),
+            AccessTools.Field(typeof(HarpoonRingSlideLock), nameof(HarpoonRingSlideLock.dropRoutine))),
+        // a load during a hit freeze otherwise skips the rest of it
+        new(AccessTools.Method(typeof(GameManager), nameof(GameManager.FreezeMoment),
+            [typeof(float), typeof(float), typeof(float), typeof(float), typeof(Action)])),
+        new(AccessTools.Method(typeof(GameManager), nameof(GameManager.SetTimeScale),
+            [typeof(TimeManager.TimeControlInstance), typeof(float), typeof(float)])),
+    ];
+
     public static IReadOnlyList<JsonConverter> ExtraConverters { get; } = [new Tk2dAnimatorConverter(), new AnimatorConverter(), new Tk2dClipConverter(), new RaycastHit2DConverter(), new Rigidbody2DConverter(), new ParticleSystemConverter(), new CameraBlurPlaneConverter(), new AudioSourceConverter(), new DelayedEventConverter()];
 
     public static CustomizableContractResolver Resolver => new() {

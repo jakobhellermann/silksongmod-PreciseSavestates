@@ -17,9 +17,14 @@ public enum CoroutineYield {
     Frame,
     FixedUpdate,
     EndOfFrame,
-    // another coroutine, which isn't restored: resumes as if it had finished
+    // another coroutine: resumes a frame after the load instead of waiting for it
     Coroutine,
 }
+
+// A game coroutine whose progress a savestate captures. Handle: the owner's or runner's field holding the running
+// Coroutine, which the game uses to check or stop it. Cancel: the owner's method that stops it through the handle and
+// undoes its effects
+public record CoroutineRegistration(MethodInfo Method, FieldInfo? Handle = null, MethodInfo? Cancel = null);
 
 // Coroutines don't survive a load. For registered game coroutines whose progress is gameplay state, the iterator's
 // fields and its current yield are captured, and a fresh iterator in that state resumes after the same yield
@@ -35,35 +40,8 @@ public class CoroutineSnapshot {
     /// The MonoBehaviour it runs on, if not its owner
     public string? Runner;
 
-    // Handle: the owner's or runner's field holding the running Coroutine, which the game uses to check or stop it.
-    // Cancel: the owner's method that stops it through the handle and undoes its effects
-    private record Registration(MethodInfo Method, FieldInfo? Handle = null, MethodInfo? Cancel = null);
-
-    private static readonly Registration[] registered = [
-        new(AccessTools.Method(typeof(BattleScene), nameof(BattleScene.DoStartBattle))),
-        new(AccessTools.Method(typeof(BattleScene), nameof(BattleScene.StartWave))),
-        new(AccessTools.Method(typeof(BattleScene), nameof(BattleScene.EndBattle))),
-        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.Invulnerable)),
-            AccessTools.Field(typeof(HeroController), nameof(HeroController.hazardInvulnRoutine))),
-        new(AccessTools.Method(typeof(Crawler), nameof(Crawler.Crawl)),
-            AccessTools.Field(typeof(Crawler), nameof(Crawler.crawlRoutine))),
-        new(AccessTools.Method(typeof(CogMultiHitter), nameof(CogMultiHitter.DelayEnd)),
-            AccessTools.Field(typeof(CogMultiHitter), nameof(CogMultiHitter.delayRoutine)),
-            AccessTools.Method(typeof(CogMultiHitter), nameof(CogMultiHitter.CancelDelay))),
-        // waits on GameManager.FreezeMoment, so a load during a hit freeze skips the rest of the freeze
-        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.StartRecoil)),
-            AccessTools.Field(typeof(HeroController), nameof(HeroController.recoilRoutine))),
-        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.HazardRespawn))),
-        // starts PlayerDeadFromHazard a frame after the hazard hit
-        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.DieFromHazard))),
-        new(AccessTools.Method(typeof(GameManager), nameof(GameManager.PlayerDeadFromHazard)),
-            AccessTools.Field(typeof(HeroController), nameof(HeroController.hazardRespawnRoutine))),
-        new(AccessTools.Method(typeof(HarpoonRingSlideLock), nameof(HarpoonRingSlideLock.DropSequence)),
-            AccessTools.Field(typeof(HarpoonRingSlideLock), nameof(HarpoonRingSlideLock.dropRoutine))),
-    ];
-
-    private static readonly Dictionary<Type, Registration> registrations =
-        registered.ToDictionary(r => AccessTools.EnumeratorMoveNext(r.Method).DeclaringType!);
+    private static readonly Dictionary<Type, CoroutineRegistration> registrations =
+        GameSpecific.Coroutines.ToDictionary(r => AccessTools.EnumeratorMoveNext(r.Method).DeclaringType!);
 
     private static readonly FieldInfo waitSeconds =
         typeof(WaitForSeconds).GetFieldInfo("m_Seconds", ReflectionExtension.InstanceAnyVisibility)
@@ -142,7 +120,7 @@ public class CoroutineSnapshot {
 
     // resumed iterators run in a wrapper on their owner
     private static MonoBehaviour? RunnerOf(IEnumerator iterator) =>
-        runners.GetValueOrDefault(iterator) ?? (MonoBehaviour?)OwnerField(iterator.GetType()).GetValue(iterator);
+        runners.GetValueOrDefault(iterator) ?? (MonoBehaviour?)OwnerField(iterator.GetType())!.GetValue(iterator);
 
     private static void Forget(IEnumerator iterator) {
         running.Remove(iterator);
@@ -161,7 +139,7 @@ public class CoroutineSnapshot {
 
     [HarmonyPatch]
     private static class Tracking {
-        private static IEnumerable<MethodBase> TargetMethods() => registered.Select(r => AccessTools.EnumeratorMoveNext(r.Method));
+        private static IEnumerable<MethodBase> TargetMethods() => GameSpecific.Coroutines.Select(r => AccessTools.EnumeratorMoveNext(r.Method));
 
         private static void Postfix(IEnumerator __instance, bool __result) {
             if (!__result) {
@@ -193,7 +171,7 @@ public class CoroutineSnapshot {
     public static List<CoroutineSnapshot> Of(Func<GameObject, bool> captured) {
         var snapshots = new List<CoroutineSnapshot>();
         foreach (var (iterator, pending) in running.ToList()) {
-            var owner = (MonoBehaviour)OwnerField(iterator.GetType()).GetValue(iterator);
+            var owner = OwnerOf(iterator);
             var runner = RunnerOf(iterator);
             // deactivating the runner's object stops its coroutines for good
             if (!owner || !runner || !runner!.gameObject.activeInHierarchy) {
@@ -229,7 +207,7 @@ public class CoroutineSnapshot {
     // a snapshot restores the coroutines that ran at capture, so ones running now must not continue next to them
     public static void StopRunning() {
         foreach (var iterator in running.Keys.ToList()) {
-            var owner = (MonoBehaviour)OwnerField(iterator.GetType()).GetValue(iterator);
+            var owner = OwnerOf(iterator);
             var registration = registrations[iterator.GetType()];
             if (!owner) {
                 continue;
@@ -247,6 +225,8 @@ public class CoroutineSnapshot {
             } else {
                 runner.StopCoroutine(iterator);
             }
+            // StopCoroutine skips the iterator's finally, which releases FreezeMoment's time control
+            ((IDisposable)iterator).Dispose();
 
             registration.Handle?.SetValue(holder, null);
         }
@@ -267,14 +247,14 @@ public class CoroutineSnapshot {
 
         Log.Info($"- Resuming {Method} on {Owner} after {Yield} {(Yield == CoroutineYield.Seconds ? $"{Remaining:F2}s" : "")}");
         var iterator = (IEnumerator)Activator.CreateInstance(iteratorType, 0);
-        OwnerField(iteratorType).SetValue(iterator, owner);
+        OwnerField(iteratorType)?.SetValue(iterator, owner);
         SnapshotSerializer.Populate(iterator, Fields);
         var runner = owner;
         if (Runner != null) {
             runner = ObjectUtils.LookupObjectComponentPath(Runner) as MonoBehaviour
                      ?? throw new InvalidOperationException($"Savestate stored coroutine {Method} running on {Runner}, which does not exist at load time");
-            runners[iterator] = runner;
         }
+        runners[iterator] = runner;
         running[iterator] = new Pending(Yield, clock - (Wait - Remaining), Wait, null, StartFrame);
 
         object? firstYield = Yield switch {
@@ -294,13 +274,16 @@ public class CoroutineSnapshot {
 
     // HeroController starts GameManager.PlayerDeadFromHazard and keeps it in its own field
     private static object HandleHolder(IEnumerator iterator, FieldInfo handle) {
-        var owner = OwnerField(iterator.GetType()).GetValue(iterator);
-        return handle.DeclaringType!.IsInstanceOfType(owner) ? owner : RunnerOf(iterator)!;
+        var owner = OwnerOf(iterator);
+        return handle.DeclaringType!.IsInstanceOfType(owner) ? owner! : RunnerOf(iterator)!;
     }
 
-    private static FieldInfo OwnerField(Type iteratorType) =>
-        iteratorType.GetFieldInfo("<>4__this", ReflectionExtension.InstanceAnyVisibility)
-        ?? throw new MissingFieldException(iteratorType.Name, "<>4__this");
+    // an iterator that doesn't use `this` (GameManager.SetTimeScale) has no <>4__this, its owner is the runner
+    private static MonoBehaviour? OwnerOf(IEnumerator iterator) =>
+        OwnerField(iterator.GetType()) is { } field ? (MonoBehaviour?)field.GetValue(iterator) : runners.GetValueOrDefault(iterator);
+
+    private static FieldInfo? OwnerField(Type iteratorType) =>
+        iteratorType.GetFieldInfo("<>4__this", ReflectionExtension.InstanceAnyVisibility, logFailure: false);
 
 }
 
