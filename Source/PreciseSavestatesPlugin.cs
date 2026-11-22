@@ -28,6 +28,7 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
 
         try {
             harmony = Harmony.CreateAndPatchAll(GetType().Assembly);
+            InterpolationHistory.Enable(gameObject);
 #if DEBUG
             DetachedRoots.RegisterExisting();
 #endif
@@ -95,6 +96,7 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
 
         try {
             harmony.UnpatchSelf();
+            InterpolationHistory.Disable();
             debugModIntegration.SettingChanged -= OnDebugModIntegrationChanged;
             DebugModIntegration.Unhook();
             DevServer.Deregister(this);

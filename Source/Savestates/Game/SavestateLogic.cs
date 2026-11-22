@@ -584,6 +584,10 @@ public static class SavestateLogic {
 
         // a scene preload activated above (PlayerDead's respawn scene) stays loaded unless a scene load unloads it
         var inPlace = CanApplyInPlace(savestate, loadMode);
+        // A deferred restore leaves one real physics step before it; a scene reload would move the bodies after it
+        if (inPlace && DeferSnapshotRestore) {
+            InterpolationHistory.PlaceForNextStep(savestate);
+        }
 
         var sw = Stopwatch.StartNew();
         if (hasScene) {
@@ -840,6 +844,7 @@ public static class SavestateLogic {
         var timing = pendingTiming;
         pendingTiming = null;
         timing?.Mark("deferred");
+        timing?.Add("poses", InterpolationHistory.PlaceMilliseconds);
         ApplySnapshot(savestate, timing);
         timing?.LogSummary();
     }
@@ -855,6 +860,8 @@ public static class SavestateLogic {
         var restoredCurveAnimators = new List<VectorCurveAnimator>();
         var restoredBreakables = new List<Breakable>();
         var restoredPlates = new List<PressurePlateBase>();
+        InterpolationHistory.DiscardUnplaced();
+        Rigidbody2DConverter.ClearRestored();
 
         if (savestate.GameObjectSnapshots != null) {
             phases.Enter("gameobjects");
@@ -905,13 +912,7 @@ public static class SavestateLogic {
                 }
             }
 
-            // In order to make collision trigger enter/exit events stable, load the rigidbody positions first and perform
-            // a Physics.Simulate step in place.
-            phases.Enter("physics simulate");
-            var prevSimulationMode = Physics2D.simulationMode;
-            Physics2D.simulationMode = SimulationMode2D.Script;
-            Physics2D.Simulate(0f);
-            Physics2D.simulationMode = prevSimulationMode;
+            Rigidbody2DConverter.ReapplyPositions();
 
             Log.Info($"- Applied snapshots in {sw.ElapsedMilliseconds}ms");
         }
