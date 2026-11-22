@@ -954,8 +954,10 @@ public static class SavestateLogic {
         // must run after scene entry
         savestate.HazardRespawn?.Restore();
 
+        // without a rebase, the caller sets the clock to the savestate's GameTime
+        var clock = rebaseTimes ? Time.time : savestate.GameTime ?? throw new InvalidOperationException("savestate has no GameTime");
         foreach (var coroutine in savestate.Coroutines ?? []) {
-            coroutine.Restore();
+            coroutine.Restore(clock);
         }
 
         if (!string.IsNullOrEmpty(savestate.Scene)) {
