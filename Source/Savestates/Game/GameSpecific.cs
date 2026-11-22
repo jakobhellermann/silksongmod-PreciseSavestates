@@ -88,6 +88,8 @@ public static class GameSpecific {
             // contactsTempStore is refilled on every collision
             { typeof(NailSlashTerrainThunk), [nameof(NailSlashTerrainThunk.cooldownTime), nameof(NailSlashTerrainThunk.lastThunkFrame), nameof(NailSlashTerrainThunk.collisionQueueStepsLeft),
                 nameof(NailSlashTerrainThunk.queuedCollisionGameObject), nameof(NailSlashTerrainThunk.queuedCollisionCount), nameof(NailSlashTerrainThunk.queuedContactsTempStore)] },
+            // insideRegions is kept by the regions' trigger enter/exit
+            { typeof(UmbrellaWindObject), [nameof(UmbrellaWindObject.IsActive), nameof(UmbrellaWindObject.SelfXSpeed), nameof(UmbrellaWindObject.currentAddSpeed)] },
             // the targets GenerateTargets derived at tween start, and the progress through them
             { typeof(iTween), ["vector3s", "vector2s", "floats", "colors", "rects", "runningTime", "percentage", "reverse"] },
         },
