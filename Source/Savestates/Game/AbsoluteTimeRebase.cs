@@ -104,7 +104,7 @@ public static class AbsoluteTimeRebase {
         }
     }
 
-    /// Shifts all live absolute-time state of the hero and every running FSM.
+    /// Shifts all live absolute-time state of the hero, every running FSM and the tracked coroutine waits.
     public static void RebaseAll(double delta) {
         Log.Info($"Rebasing absolute times by {delta:F3}s");
         if (HeroController.UnsafeInstance is { } hero) {
@@ -112,6 +112,7 @@ public static class AbsoluteTimeRebase {
         }
         RebaseFsms(PlayMakerFSM.FsmList, delta);
         RebaseStatics(delta);
+        CoroutineSnapshot.Rebase(delta);
     }
 
     private static FsmFloat? AbsoluteTimeStore(FsmStateAction action) => action switch {

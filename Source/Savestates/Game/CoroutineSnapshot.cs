@@ -73,16 +73,81 @@ public class CoroutineSnapshot {
     // owner: GameManager starts HeroController.HazardRespawn
     private static readonly Dictionary<IEnumerator, MonoBehaviour> runners = [];
 
+    // The Coroutine each running iterator was started as. The game stops one through it (HarpoonRingSlideLock.HeroOffRing),
+    // which ends the iterator without a last MoveNext
+    private static readonly Dictionary<Coroutine, IEnumerator> handles = [];
+
+    // The prefixes run before other mods' prefixes, which may replace the iterator by a wrapper (CelesteTAS'
+    // CoroutineTracker while Studio is connected)
     [HarmonyPatch]
     private static class Runners {
-        // before other mods' prefixes, which may wrap the iterator
         [HarmonyPrefix]
         [HarmonyPriority(Priority.First)]
         [HarmonyPatch(typeof(MonoBehaviour), nameof(MonoBehaviour.StartCoroutine), typeof(IEnumerator))]
-        private static void StartCoroutine(MonoBehaviour __instance, IEnumerator routine) {
+        private static void StartCoroutine(MonoBehaviour __instance, IEnumerator routine, out IEnumerator? __state) {
+            __state = null;
             if (routine != null && registrations.ContainsKey(routine.GetType())) {
                 runners[routine] = __instance;
+                __state = routine;
             }
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(MonoBehaviour), nameof(MonoBehaviour.StartCoroutine), typeof(IEnumerator))]
+        private static void Started(Coroutine __result, IEnumerator? __state) {
+            if (__state is not { } routine) return;
+
+            // its first MoveNext already ran, and it may have finished in it
+            if (running.ContainsKey(routine)) {
+                handles[__result] = routine;
+            } else {
+                runners.Remove(routine);
+            }
+        }
+
+        [HarmonyPrefix]
+        [HarmonyPriority(Priority.First)]
+        [HarmonyPatch(typeof(MonoBehaviour), nameof(MonoBehaviour.StopCoroutine), typeof(Coroutine))]
+        private static void StopCoroutine(MonoBehaviour __instance, Coroutine routine) {
+            if (routine != null && handles.TryGetValue(routine, out var iterator) && RunnerOf(iterator) == __instance) {
+                Forget(iterator);
+            }
+        }
+
+        [HarmonyPrefix]
+        [HarmonyPriority(Priority.First)]
+        [HarmonyPatch(typeof(MonoBehaviour), nameof(MonoBehaviour.StopCoroutine), typeof(IEnumerator))]
+        private static void StopCoroutineByIterator(MonoBehaviour __instance, IEnumerator routine) {
+            if (routine != null && running.ContainsKey(routine) && !resumed.ContainsKey(routine) && RunnerOf(routine) == __instance) {
+                Forget(routine);
+            }
+        }
+
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(MonoBehaviour), nameof(MonoBehaviour.StopAllCoroutines))]
+        private static void StopAllCoroutines(MonoBehaviour __instance) {
+            foreach (var iterator in running.Keys.Where(it => RunnerOf(it) == __instance).ToList()) {
+                Forget(iterator);
+            }
+        }
+    }
+
+    // resumed iterators run in a wrapper on their owner
+    private static MonoBehaviour? RunnerOf(IEnumerator iterator) =>
+        runners.GetValueOrDefault(iterator) ?? (MonoBehaviour?)OwnerField(iterator.GetType()).GetValue(iterator);
+
+    private static void Forget(IEnumerator iterator) {
+        running.Remove(iterator);
+        resumed.Remove(iterator);
+        runners.Remove(iterator);
+        foreach (var handle in handles.Where(h => h.Value == iterator).Select(h => h.Key).ToList()) {
+            handles.Remove(handle);
+        }
+    }
+
+    public static void Rebase(double delta) {
+        foreach (var (iterator, pending) in running.ToList()) {
+            running[iterator] = pending with { Start = (float)(pending.Start + delta) };
         }
     }
 
@@ -92,8 +157,7 @@ public class CoroutineSnapshot {
 
         private static void Postfix(IEnumerator __instance, bool __result) {
             if (!__result) {
-                running.Remove(__instance);
-                runners.Remove(__instance);
+                Forget(__instance);
                 return;
             }
 
@@ -102,9 +166,7 @@ public class CoroutineSnapshot {
                 var owner = OwnerField(__instance.GetType()).GetValue(__instance);
                 foreach (var stale in running.Keys.Where(it => registrations[it.GetType()].Handle == handle
                                                              && OwnerField(it.GetType()).GetValue(it) == owner).ToList()) {
-                    running.Remove(stale);
-                    resumed.Remove(stale);
-                    runners.Remove(stale);
+                    Forget(stale);
                 }
             }
 
@@ -178,9 +240,11 @@ public class CoroutineSnapshot {
         running.Clear();
         resumed.Clear();
         runners.Clear();
+        handles.Clear();
     }
 
-    public void Restore() {
+    /// clock: the time the savestate's timestamps are relative to, its GameTime unless they were rebased to now
+    public void Restore(float clock) {
         var (iteratorType, registration) = registrations.Single(r => $"{r.Value.Method.DeclaringType!.Name}.{r.Value.Method.Name}" == Method);
         if (ObjectUtils.LookupPath(Owner)?.GetComponent(registration.Method.DeclaringType) is not MonoBehaviour owner) {
             Log.Error($"Savestate stored coroutine {Method} on {Owner}, which does not exist at load time");
@@ -191,10 +255,11 @@ public class CoroutineSnapshot {
         var iterator = (IEnumerator)Activator.CreateInstance(iteratorType, 0);
         OwnerField(iteratorType).SetValue(iterator, owner);
         SnapshotSerializer.Populate(iterator, Fields);
-        running[iterator] = new Pending(Yield, Time.time - (Wait - Remaining), Wait, null);
+        running[iterator] = new Pending(Yield, clock - (Wait - Remaining), Wait, null);
 
         var coroutine = owner.StartCoroutine(Resume(iterator));
         resumed[iterator] = coroutine;
+        handles[coroutine] = iterator;
         registration.Handle?.SetValue(owner, coroutine);
     }
 
