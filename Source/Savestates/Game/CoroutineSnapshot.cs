@@ -54,6 +54,8 @@ public class CoroutineSnapshot {
         new(AccessTools.Method(typeof(HeroController), nameof(HeroController.StartRecoil)),
             AccessTools.Field(typeof(HeroController), nameof(HeroController.recoilRoutine))),
         new(AccessTools.Method(typeof(HeroController), nameof(HeroController.HazardRespawn))),
+        // starts PlayerDeadFromHazard a frame after the hazard hit
+        new(AccessTools.Method(typeof(HeroController), nameof(HeroController.DieFromHazard))),
         new(AccessTools.Method(typeof(HarpoonRingSlideLock), nameof(HarpoonRingSlideLock.DropSequence)),
             AccessTools.Field(typeof(HarpoonRingSlideLock), nameof(HarpoonRingSlideLock.dropRoutine))),
     ];
