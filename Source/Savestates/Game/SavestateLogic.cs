@@ -103,6 +103,8 @@ public static class SavestateLogic {
             AddComponent(player.AnimCtrl?.animator, "player animator");
             // keeps swimming (animation, flow velocity) while it thinks the hero is in water
             AddComponent(player.GetComponent<HeroWaterController>(), "player water controller");
+            // UmbrellaMotionX activates it on entering a float state and deactivates it on exit, which an FSM restore skips
+            AddComponent(player.GetComponent<UmbrellaWindObject>(), "player umbrella wind");
 
             foreach (var fsm in HeroFsms(player)) {
                 fsmSnapshots.Add(PlayMakerFsmSnapshot.Of(fsm));

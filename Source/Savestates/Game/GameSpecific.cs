@@ -85,6 +85,8 @@ public static class GameSpecific {
             { typeof(CurveOffsetAnimation), [] },
             { typeof(CurveRotationAnimation), [] },
             { typeof(CurveScaleAnimation), [] },
+            // insideRegions is kept by the regions' trigger enter/exit
+            { typeof(UmbrellaWindObject), [nameof(UmbrellaWindObject.IsActive), nameof(UmbrellaWindObject.SelfXSpeed), nameof(UmbrellaWindObject.currentAddSpeed)] },
             // the targets GenerateTargets derived at tween start, and the progress through them
             { typeof(iTween), ["vector3s", "vector2s", "floats", "colors", "rects", "runningTime", "percentage", "reverse"] },
         },
