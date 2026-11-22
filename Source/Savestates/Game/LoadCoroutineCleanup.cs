@@ -170,15 +170,8 @@ internal static class LoadCoroutineCleanup {
         // death slides the HUD out
         GameCameras.instance.HUDIn();
 
-        // SendEventSafe is a no-op if the fader is already clear. The two faders use different event names:
-        // GameManager's screenFader_fsm takes "SCENE FADE IN", the camera's fadeFSM "FADE SCENE IN".
-        var gm = GameManager.instance;
-        if (gm.screenFader_fsm) {
-            gm.screenFader_fsm.SendEventSafe("SCENE FADE IN");
-        }
-
-        if (gm.cameraCtrl && gm.cameraCtrl.fadeFSM) {
-            gm.cameraCtrl.fadeFSM.SendEventSafe("FADE SCENE IN");
-        }
+        // the death's fade to black; "SCENE FADE IN" would fade in from black even when the screen is clear, and a TAS
+        // load renders a frame before its restore
+        ScreenFaderUtils.Fade(Color.clear, Color.clear, 0f);
     }
 }
