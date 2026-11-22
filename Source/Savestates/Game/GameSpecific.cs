@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 namespace PreciseSavestates.Savestates.Game;
 
 public static class GameSpecific {
-    public static IReadOnlyList<JsonConverter> ExtraConverters { get; } = [new Tk2dAnimatorConverter(), new AnimatorConverter(), new Tk2dClipConverter(), new RaycastHit2DConverter(), new ParticleSystemConverter(), new CameraBlurPlaneConverter(), new AudioSourceConverter(), new DelayedEventConverter()];
+    public static IReadOnlyList<JsonConverter> ExtraConverters { get; } = [new Tk2dAnimatorConverter(), new AnimatorConverter(), new Tk2dClipConverter(), new RaycastHit2DConverter(), new Rigidbody2DConverter(), new ParticleSystemConverter(), new CameraBlurPlaneConverter(), new AudioSourceConverter(), new DelayedEventConverter()];
 
     public static CustomizableContractResolver Resolver => new() {
         ContainerTypesToIgnore = [
@@ -68,7 +68,6 @@ public static class GameSpecific {
         },
         FieldAllowlist = new Dictionary<Type, string[]> {
             { typeof(Transform), [nameof(Transform.localPosition), nameof(Transform.localRotation), nameof(Transform.localScale)] },
-            { typeof(Rigidbody2D), [nameof(Rigidbody2D.position), nameof(Rigidbody2D.linearVelocity), nameof(Rigidbody2D.gravityScale), nameof(Rigidbody2D.bodyType)] },
             { typeof(MeshRenderer), [] },
             // the reset actions whoever spawned the object registered this session
             { typeof(RecycleResetHandler), [] },
