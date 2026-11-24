@@ -368,6 +368,8 @@ public class PlayMakerFsmSnapshot {
         fsm.activeState = targetState;
         fsm.activeStateName = ActiveState;
         fsm.activeStateEntered = true;
+        // Fsm.Start enters the active state again, and a scene load starts its FSMs after the restore
+        fsm.Started = true;
         ActiveStateRuntime?.RestoreInto(targetState);
 
         // OnEnter also builds the state's ActiveActions list (via ActivateActions) — the list FsmState.OnUpdate
