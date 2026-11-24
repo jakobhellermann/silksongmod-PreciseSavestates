@@ -153,6 +153,8 @@ public static class GameSpecific {
                 // unserializable collections, static
                 nameof(HeroController.configs), nameof(HeroController.specialConfigs)]
             },
+            // set by the pause menu, which a load never restores
+            { typeof(HeroControllerStates), [nameof(HeroControllerStates.isPaused)] },
             { typeof(CameraController), [nameof(CameraController.instantLockedArea)] }, // transient? TODO
             // cached in OnEnter, re-resolved in restore
             { typeof(CharacterCheckForBump), ["bumpChecker"] },

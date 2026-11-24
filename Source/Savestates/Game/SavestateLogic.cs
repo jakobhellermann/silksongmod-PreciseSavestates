@@ -68,13 +68,11 @@ public static class SavestateLogic {
             return CreateInner(filter);
         }
 
-        var (wasPaused, wasAccepting) = (hero.cState.isPaused, hero.acceptingInput);
-        hero.cState.isPaused = false;
+        var wasAccepting = hero.acceptingInput;
         hero.acceptingInput = !hero.controlReqlinquished;
         try {
             return CreateInner(filter);
         } finally {
-            hero.cState.isPaused = wasPaused;
             hero.acceptingInput = wasAccepting;
         }
     }
