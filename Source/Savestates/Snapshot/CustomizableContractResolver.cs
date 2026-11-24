@@ -82,6 +82,22 @@ public class CustomizableContractResolver : DefaultContractResolver {
         return list;
     }
 
+    // Newtonsoft drops a member hidden by an equally named one in a subclass (EaseFsmAction.finished hides
+    // FsmStateAction.finished), so the hidden one gets its declaring type in its name
+    protected override IList<JsonProperty> CreateProperties(Type type, MemberSerialization memberSerialization) {
+        var properties = new List<JsonProperty>();
+        var names = new HashSet<string>();
+        foreach (var member in GetSerializableMembers(type)) {
+            var property = CreateProperty(member, memberSerialization);
+            if (!names.Add(property.PropertyName!)) {
+                property.PropertyName = $"{member.DeclaringType!.Name}.{property.PropertyName}";
+            }
+            properties.Add(property);
+        }
+
+        return properties.OrderBy(property => property.Order ?? -1).ToList();
+    }
+
     protected override JsonContract CreateContract(Type objectType) {
         if (objectType == typeof(Transform)) {
             // Transform is IEnumerable which lets newtonsoft treat it as Array
