@@ -13,7 +13,7 @@ namespace PreciseSavestates.Utils;
 public static class ObjectUtils {
     // Additive sub-scenes can share root names (e.g. two "Boss Scene" roots), so paths in them carry their scene
     private const string SceneSeparator = "::";
-    // pooled spawns all share their prefab's name, so their root segment carries the index among equal-named spawns
+    // spawns share their prefab's name, so their segment carries the index among equal-named spawns
     private const char SpawnIndexSeparator = '#';
 
     private static Scene DontDestroyScene => GameManager.instance.gameObject.scene;
@@ -46,8 +46,8 @@ public static class ObjectUtils {
                 throw new InvalidOperationException($"Cyclic original parents of detached roots: {segments.Join(delimiter: "/")}");
             }
 
-            segments.Add(next == null && IsRootSpawn(current.gameObject)
-                ? $"{current.name}{SpawnIndexSeparator}{RootSpawnIndex(current.gameObject)}"
+            segments.Add(IsIndexedSpawn(current.gameObject)
+                ? $"{current.name}{SpawnIndexSeparator}{SpawnIndex(current, next)}"
                 : current.name);
             current = next;
         }
@@ -56,11 +56,51 @@ public static class ObjectUtils {
         return segments.Join(delimiter: "/");
     }
 
-    private static bool IsRootSpawn(GameObject go) =>
-        ObjectPool.instance.spawnedObjects.ContainsKey(go) && go.scene == DontDestroyScene;
+    private static bool IsIndexedSpawn(GameObject go) => CreatedObjects.Contains(go) || IsPoolRoot(go);
 
-    private static int RootSpawnIndex(GameObject go) =>
-        go.scene.GetRootGameObjects().Where(root => root.name == go.name && IsRootSpawn(root)).ToList().IndexOf(go);
+    private static bool IsPoolRoot(GameObject go) =>
+        !go.transform.parent && go.scene == DontDestroyScene && ObjectPool.instance.spawnedObjects.ContainsKey(go);
+
+    // where a path continues: a detached root's original parent
+    internal static Transform? PathParent(Transform transform) =>
+        transform.parent ? transform.parent : DetachedRoots.OriginalParent(transform);
+
+    // a path parent's own children come before the roots detached from it. A root's GetSiblingIndex is no order in
+    // DontDestroyOnLoad (0 for every Audio Player Actor), so roots count by their index in the scene's roots
+    internal static int PathPosition(Transform transform, Func<GameObject[]> sceneRoots) {
+        if (transform.parent) {
+            return transform.GetSiblingIndex();
+        }
+
+        var rootIndex = Array.IndexOf(sceneRoots(), transform.gameObject);
+        return DetachedRoots.OriginalParent(transform) is { } originalParent ? originalParent.childCount + rootIndex : rootIndex;
+    }
+
+    // the spawns a "name#index" segment counts: equally named under the same path parent, in path order (a fired Song
+    // Automaton Tiny is detached from the Ready Flies its siblings are still in)
+    private static List<GameObject> EqualSpawns(string name, Transform? pathParent, Scene scene) {
+        GameObject[]? roots = null;
+        var candidates = pathParent == null && scene == DontDestroyScene
+            ? CreatedObjects.All.Concat(ObjectPool.instance.spawnedObjects.Keys.Where(go => go && IsPoolRoot(go)))
+            : CreatedObjects.All;
+
+        return candidates
+            .Where(go => go && PathParent(go.transform) == pathParent && (pathParent != null || go.scene == scene) && go.name == name)
+            .OrderBy(go => PathPosition(go.transform, () => roots ??= scene.GetRootGameObjects()))
+            .ToList();
+    }
+
+    private static int SpawnIndex(Transform transform, Transform? pathParent) =>
+        EqualSpawns(transform.name, pathParent, transform.gameObject.scene).IndexOf(transform.gameObject);
+
+    private static GameObject? IndexedSpawn(string segment, Transform? pathParent, Scene scene) {
+        if (segment.LastIndexOf(SpawnIndexSeparator) is not (var separator and >= 0)
+            || !int.TryParse(segment[(separator + 1)..], out var index)) {
+            return null;
+        }
+
+        return EqualSpawns(segment[..separator], pathParent, scene).ElementAtOrDefault(index);
+    }
 
     [return: NotNullIfNotNull(nameof(component))]
     public static string? ObjectComponentPath(Component? component) {
@@ -128,12 +168,12 @@ public static class ObjectUtils {
 
     public static GameObject? LookupPath(Scene scene, string path) {
         var rootObjects = scene.GetRootGameObjects();
-        var obj = GetGameObjectFromArray(rootObjects, path);
+        var obj = GetGameObjectFromArray(scene, rootObjects, path);
         return obj != null ? obj : DetachedRoots.Lookup(scene, path);
     }
 
 
-    internal static GameObject? GetGameObjectFromArray(GameObject[] objects, string objName) {
+    internal static GameObject? GetGameObjectFromArray(Scene scene, GameObject[] objects, string objName) {
         // Split object name into root and child names based on '/'
         string rootName;
         string? childName = null;
@@ -155,10 +195,8 @@ public static class ObjectUtils {
             obj = objects.FirstOrDefault(o => o.name == rootName);
         }
 
-        if (obj == null && rootName.LastIndexOf(SpawnIndexSeparator) is var separator and >= 0
-                        && int.TryParse(rootName[(separator + 1)..], out var spawnIndex)) {
-            var name = rootName[..separator];
-            obj = objects.Where(o => o.name == name && IsRootSpawn(o)).ElementAtOrDefault(spawnIndex);
+        if (obj == null) {
+            obj = IndexedSpawn(rootName, null, scene);
         }
 
         if (obj is null) {
@@ -171,8 +209,23 @@ public static class ObjectUtils {
         }
 
 
-        var t = obj.transform.Find(childName);
-        return !t ? null : t.gameObject;
+        if (childName.IndexOf(SpawnIndexSeparator) < 0) {
+            var t = obj.transform.Find(childName);
+            return !t ? null : t.gameObject;
+        }
+
+        var current = obj.transform;
+        foreach (var segment in childName.Split('/')) {
+            var child = current.Find(segment);
+            if (!child) {
+                child = IndexedSpawn(segment, current, scene)?.transform;
+            }
+            if (!child) {
+                return null;
+            }
+            current = child;
+        }
+        return current.gameObject;
     }
 
 
