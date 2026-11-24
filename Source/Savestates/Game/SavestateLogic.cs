@@ -269,8 +269,10 @@ public static class SavestateLogic {
                             SetDamageHeroAndRecord a => a.Target,
                             _ => null,
                         };
-                        if (damageHeroOwner != null && action.Fsm.GetOwnerDefaultTarget(damageHeroOwner) is { } damageHeroTarget && damageHeroTarget) {
-                            AddComponent(damageHeroTarget.GetComponent<DamageHero>(), "fsm DamageHero");
+                        // the actions do nothing on a target without DamageHero
+                        if (damageHeroOwner != null && action.Fsm.GetOwnerDefaultTarget(damageHeroOwner) is { } damageHeroTarget && damageHeroTarget
+                            && damageHeroTarget.GetComponent<DamageHero>() is { } damageHero && damageHero) {
+                            AddComponent(damageHero, "fsm DamageHero");
                         }
 
                         if (action is SetSpriteRenderer ssr) {
