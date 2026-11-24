@@ -425,7 +425,8 @@ public static class SavestateLogic {
             gameObjectTargets.ExceptWith(capturedSpawns);
             gameObjectSnapshots.AddRange(gameObjectTargets.Select(go => GameObjectSnapshot.Of(go, spawnSources.GetValueOrDefault(go))));
             foreach (var ps in gameObjectTargets.Where(go => go.activeInHierarchy).SelectMany(go => go.GetComponentsInChildren<ParticleSystem>())) {
-                AddComponent(ps, "particle system");
+                // a scene effect's ParticleSystemAutoRecycle destroys it once played (Battle Gate's Plat Dust)
+                AddComponent(ps, "particle system", optional: true);
             }
             foreach (var animator in gameObjectTargets.SelectMany(go => go.GetComponents<Animator>())) {
                 if (animator.gameObject.activeInHierarchy) {
@@ -471,14 +472,14 @@ public static class SavestateLogic {
 
         return savestate;
 
-        void AddComponent(Component? component, string label) {
+        void AddComponent(Component? component, string label, bool optional = false) {
             if (!component) {
                 Log.Warning($"Skipping missing component for savestate: {label}");
                 return;
             }
 
             if (seen.Add(component)) {
-                sceneBehaviours.Add(ComponentSnapshot.Of(component));
+                sceneBehaviours.Add(ComponentSnapshot.Of(component, optional));
             }
         }
     }
@@ -784,7 +785,7 @@ public static class SavestateLogic {
             .ToList();
 
         var targets = (savestate.GameObjectSnapshots ?? []).Select(go => go.Path)
-            .Concat((savestate.ComponentSnapshots ?? []).Select(c => c.Path.SplitOnce('@')!.Value.Item1))
+            .Concat((savestate.ComponentSnapshots ?? []).Where(c => !c.Optional).Select(c => c.Path.SplitOnce('@')!.Value.Item1))
             .Concat((savestate.FsmSnapshots ?? []).Select(f => f.Path))
             .Where(path => !createdByLoad.Any(created => path == created || path.StartsWith(created + "/")))
             .Distinct();

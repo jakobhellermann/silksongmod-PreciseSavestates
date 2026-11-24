@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using PreciseSavestates.Savestates.Snapshot;
 using PreciseSavestates.Utils;
@@ -8,12 +9,16 @@ namespace PreciseSavestates.Source.Savestates.Snapshot;
 public class ComponentSnapshot {
     public required string Path;
     public required JToken Data;
+    // the game may destroy it before a load, which then skips it instead of reloading the scene
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool Optional;
 
-    public static ComponentSnapshot Of(Component mb) {
+    public static ComponentSnapshot Of(Component mb, bool optional = false) {
         NormalizeCenterOfMass(mb);
         return new ComponentSnapshot {
             Path = ObjectUtils.ObjectComponentPath(mb),
             Data = SnapshotSerializer.Snapshot(mb),
+            Optional = optional,
         };
     }
 
@@ -33,7 +38,11 @@ public class ComponentSnapshot {
     public Component? Restore() {
         var targetComponent = ObjectUtils.LookupObjectComponentPath(Path);
         if (!targetComponent) {
-            Log.Error($"Savestate stored state on {Path}, which does not exist at load time");
+            if (Optional) {
+                Log.Info($"- Skipping {Path}, which does not exist at load time");
+            } else {
+                Log.Error($"Savestate stored state on {Path}, which does not exist at load time");
+            }
             return null;
         }
 
