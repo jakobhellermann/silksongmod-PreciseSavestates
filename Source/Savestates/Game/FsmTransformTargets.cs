@@ -49,7 +49,7 @@ internal static class FsmTransformTargets {
 
     private static readonly Dictionary<Type, FieldInfo?> ownerDefaultFields = new();
 
-    public static GameObject? Of(FsmStateAction action) {
+    public static GameObject? Of(FsmStateAction action, Fsm fsm) {
         var type = action.GetType();
         if (GameObjectActions.TryGetValue(type, out var target)) {
             return target(action);
@@ -64,6 +64,6 @@ internal static class FsmTransformTargets {
             ownerDefaultFields[type] = field;
         }
 
-        return field?.GetValue(action) is FsmOwnerDefault owner ? action.Fsm.GetOwnerDefaultTarget(owner) : null;
+        return field?.GetValue(action) is FsmOwnerDefault owner ? fsm.GetOwnerDefaultTarget(owner) : null;
     }
 }

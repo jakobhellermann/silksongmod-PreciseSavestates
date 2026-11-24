@@ -356,6 +356,14 @@ public class PlayMakerFsmSnapshot {
         // This preserves mid-execution runtime (timers etc.) and avoids OnEnter side effects (SendEvent/spawn/...).
         // an FSM that never started has no active state (child FSMs of a fresh pool spawn, e.g. a sickle's Damager)
         if (ActiveState == "") {
+            if (fsm.Started) {
+                fsm.activeState = null;
+                fsm.activeStateName = "";
+                fsm.activeStateEntered = false;
+                fsm.Started = false;
+                DeferredFsmStart.Add(fsm);
+            }
+
             return;
         }
 
