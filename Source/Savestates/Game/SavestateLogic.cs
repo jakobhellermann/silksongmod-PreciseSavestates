@@ -259,7 +259,7 @@ public static class SavestateLogic {
                             _ => null,
                         };
                         if (action is SetMeshRenderer smr) {
-                            var smrTarget = action.Fsm.GetOwnerDefaultTarget(smr.gameObject);
+                            var smrTarget = fsm.Fsm.GetOwnerDefaultTarget(smr.gameObject);
                             if (smrTarget) {
                                 AddComponent(smrTarget.GetComponent<MeshRenderer>(), "SetMeshRenderer target");
                             }
@@ -273,30 +273,30 @@ public static class SavestateLogic {
                             _ => null,
                         };
                         // the actions do nothing on a target without DamageHero
-                        if (damageHeroOwner != null && action.Fsm.GetOwnerDefaultTarget(damageHeroOwner) is { } damageHeroTarget && damageHeroTarget
+                        if (damageHeroOwner != null && fsm.Fsm.GetOwnerDefaultTarget(damageHeroOwner) is { } damageHeroTarget && damageHeroTarget
                             && damageHeroTarget.GetComponent<DamageHero>() is { } damageHero && damageHero) {
                             AddComponent(damageHero, "fsm DamageHero");
                         }
 
                         if (action is SetSpriteRenderer ssr) {
-                            var ssrTarget = action.Fsm.GetOwnerDefaultTarget(ssr.gameObject);
+                            var ssrTarget = fsm.Fsm.GetOwnerDefaultTarget(ssr.gameObject);
                             if (ssrTarget) {
                                 AddComponent(ssrTarget.GetComponent<SpriteRenderer>(), "SetSpriteRenderer target");
                             }
                         }
                         if (action is SetCollider setCollider
-                            && action.Fsm.GetOwnerDefaultTarget(setCollider.gameObject) is { } colliderTarget && colliderTarget) {
+                            && fsm.Fsm.GetOwnerDefaultTarget(setCollider.gameObject) is { } colliderTarget && colliderTarget) {
                             foreach (var collider in colliderTarget.GetComponents<Collider2D>()) {
                                 AddComponent(collider, "SetCollider target");
                             }
                         }
                         if (action is SetBoxCollider2DSizeVector setSize
-                            && action.Fsm.GetOwnerDefaultTarget(setSize.gameObject1) is { } sizeTarget && sizeTarget
+                            && fsm.Fsm.GetOwnerDefaultTarget(setSize.gameObject1) is { } sizeTarget && sizeTarget
                             && sizeTarget.GetComponent<BoxCollider2D>() is { } sized) {
                             AddComponent(sized, "SetBoxCollider2DSizeVector target");
                         }
                         if (action is CallMethodProper call
-                            && action.Fsm.GetOwnerDefaultTarget(call.gameObject) is { } callTarget && callTarget
+                            && fsm.Fsm.GetOwnerDefaultTarget(call.gameObject) is { } callTarget && callTarget
                             && sceneNames.Contains(callTarget.scene.name)) {
                             gameObjectTargets.Add(callTarget);
                             if (callTarget.GetComponent(call.behaviour.Value) is { } behaviour) {
@@ -309,11 +309,11 @@ public static class SavestateLogic {
                             // moved to the spawn point on each roar
                             AddComponent(emitter, "roar emitter transform");
                         }
-                        if (FsmTransformTargets.Of(action) is { } moved && moved) {
+                        if (FsmTransformTargets.Of(action, fsm.Fsm) is { } moved && moved) {
                             AddComponent(moved.transform, "fsm transform target");
                         }
                         if (action is FadeNestedFadeGroup fade) {
-                            var fadeTarget = action.Fsm.GetOwnerDefaultTarget(fade.Target);
+                            var fadeTarget = fsm.Fsm.GetOwnerDefaultTarget(fade.Target);
                             if (fadeTarget) {
                                 NestedFadeGroupBase fadeGroup = fadeTarget.GetComponent<NestedFadeGroup>();
                                 if (!fadeGroup) {
@@ -400,6 +400,17 @@ public static class SavestateLogic {
             // a boss can wait behind an inactive parent (Bone_East_08's song_golem), which only its active flag shows
             gameObjectTargets.UnionWith(enemies.SelectMany(hm => hm.GetComponentsInParent<Transform>(true))
                 .Where(t => !t.gameObject.activeSelf).Select(t => t.gameObject));
+
+            // FsmList only holds FSMs of active objects, and an inactive one can still run before the load (a wave's enemy)
+            foreach (var inactive in gameObjectTargets.Where(go => !go.activeInHierarchy && sceneNames.Contains(go.scene.name)).ToList()) {
+                if (seenFsmObjects.Contains(inactive)) {
+                    continue;
+                }
+
+                foreach (var fsm in inactive.GetComponents<PlayMakerFSM>()) {
+                    CaptureFsm(fsm);
+                }
+            }
 
             // skip prefab assets in FSM GameObject variables
             gameObjectTargets.RemoveWhere(go => !go.scene.IsValid());
