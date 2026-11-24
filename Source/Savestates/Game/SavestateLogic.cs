@@ -403,11 +403,7 @@ public static class SavestateLogic {
 
             // skip prefab assets in FSM GameObject variables
             gameObjectTargets.RemoveWhere(go => !go.scene.IsValid());
-            var spawnSources = PlayMakerFSM.FsmList
-                .Where(fsm => fsm && sceneNames.Contains(fsm.gameObject.scene.name))
-                .SelectMany(CreateObjectSpawn.In)
-                .GroupBy(s => s.spawned) // a FSM can spawn one prefab from several actions into the same variable (Gloom Beast's Gloomflies)
-                .ToDictionary(g => g.Key, g => SpawnSource.Of(g.Key, g.First().spawn));
+            var spawnSources = CreatedObjects.SourcesIn(sceneNames);
             // a load destroys every CreateObject spawn, so each one needs its source to come back
             gameObjectTargets.UnionWith(spawnSources.Keys);
 
@@ -426,7 +422,11 @@ public static class SavestateLogic {
 
             // they carry their own snapshot with the spawn source
             gameObjectTargets.ExceptWith(capturedSpawns);
-            gameObjectSnapshots.AddRange(gameObjectTargets.Select(go => GameObjectSnapshot.Of(go, spawnSources.GetValueOrDefault(go))));
+            // a respawn takes the next spawn index under its parent, so parents and lower indices come first, and the
+            // other snapshots may lie below a respawn (a Song Automaton Tiny's Dash Effect)
+            var spawnsInHierarchyOrder = gameObjectTargets.Where(spawnSources.ContainsKey).OrderBy(go => SiblingPath(go.transform), SiblingPathOrder);
+            gameObjectSnapshots.AddRange(spawnsInHierarchyOrder.Select(go => GameObjectSnapshot.Of(go, spawnSources[go])));
+            gameObjectSnapshots.AddRange(gameObjectTargets.Where(go => !spawnSources.ContainsKey(go)).Select(go => GameObjectSnapshot.Of(go)));
             foreach (var ps in gameObjectTargets.Where(go => go.activeInHierarchy).SelectMany(go => go.GetComponentsInChildren<ParticleSystem>())) {
                 // a scene effect's ParticleSystemAutoRecycle destroys it once played (Battle Gate's Plat Dust)
                 AddComponent(ps, "particle system", optional: true);
@@ -487,6 +487,31 @@ public static class SavestateLogic {
             }
         }
     }
+
+    private static List<int> SiblingPath(Transform transform) {
+        var path = new List<int>();
+        for (var current = transform; current; current = ObjectUtils.PathParent(current)) {
+            var scene = current.gameObject.scene;
+            path.Add(ObjectUtils.PathPosition(current, scene.GetRootGameObjects));
+
+            // Song Handmaiden detaches its Rest Pivot and then moves itself under it
+            if (!current.parent && ObjectUtils.PathParent(current) is { } originalParent && originalParent.IsChildOf(current)) {
+                break;
+            }
+        }
+        path.Reverse();
+        return path;
+    }
+
+    // a parent before its children, siblings in path order
+    private static readonly Comparer<List<int>> SiblingPathOrder = Comparer<List<int>>.Create((a, b) => {
+        for (var i = 0; i < Math.Min(a.Count, b.Count); i++) {
+            if (a[i] != b[i]) {
+                return a[i].CompareTo(b[i]);
+            }
+        }
+        return a.Count.CompareTo(b.Count);
+    });
 
     private static void CanonicalizeSerializedLists(JToken token) {
         foreach (var list in token.SelectTokens("$..serializedList").OfType<JArray>().ToList()) {

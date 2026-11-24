@@ -14,6 +14,8 @@ namespace PreciseSavestates.Savestates.Game;
 public sealed class SpawnSource {
     public CreateObjectSpawn? CreateObject;
     public PoolSpawn? Pool;
+    // a PlayMaker CreateEmptyObject without a prefab (Song Pilgrim Maestro's Ready Flies)
+    public bool EmptyObject;
 
     public Vector3 Position;
     public Quaternion Rotation;
@@ -30,12 +32,23 @@ public sealed class SpawnSource {
         Rotation = spawned.transform.rotation,
     };
 
+    public static SpawnSource OfEmptyObject(GameObject created) => new() {
+        EmptyObject = true,
+        Position = created.transform.position,
+        Rotation = created.transform.rotation,
+    };
+
     public GameObject? Spawn() {
         GameObject spawned;
         if (Pool?.Prefab() is { } poolPrefab) {
             spawned = ObjectPool.Spawn(poolPrefab, null, Position, Rotation);
-        } else if (CreateObject?.Prefab() is { } prefab) {
+        } else if (CreateObject?.Action() is { gameObject.Value: { } prefab } action) {
             spawned = Object.Instantiate(prefab, Position, Rotation);
+            CreatedObjects.Register(spawned, action);
+        } else if (EmptyObject) {
+            spawned = new GameObject(CreatedObjects.EmptyObjectName);
+            spawned.transform.SetPositionAndRotation(Position, Rotation);
+            CreatedObjects.RegisterEmpty(spawned);
         } else {
             return null;
         }
@@ -122,41 +135,65 @@ public sealed class CreateObjectSpawn {
     public int StateIndex;
     public int ActionIndex;
 
-    // the live objects the FSM's CreateObject actions spawned, each from the action whose prefab it is a clone of
-    public static IEnumerable<(GameObject spawned, CreateObjectSpawn spawn)> In(PlayMakerFSM fsm) {
-        var states = fsm.Fsm.States;
-        for (var stateIndex = 0; stateIndex < states.Length; stateIndex++) {
-            for (var actionIndex = 0; actionIndex < states[stateIndex].Actions.Length; actionIndex++) {
-                if (states[stateIndex].Actions[actionIndex] is CreateObject { storeObject.Value: { } spawned, gameObject.Value: { } prefab }
-                    && spawned && spawned.name == $"{prefab.name}(Clone)") {
-                    yield return (spawned, new CreateObjectSpawn {
-                        FsmPath = ObjectUtils.ObjectPath(fsm.gameObject),
-                        FsmName = fsm.FsmName,
-                        StateIndex = stateIndex,
-                        ActionIndex = actionIndex,
-                    });
-                }
-            }
-        }
+    public static CreateObjectSpawn Of(CreateObject action) {
+        var fsm = action.Fsm;
+        return new CreateObjectSpawn {
+            FsmPath = ObjectUtils.ObjectPath(fsm.FsmComponent.gameObject),
+            FsmName = fsm.FsmComponent.FsmName,
+            StateIndex = Array.IndexOf(fsm.States, action.State),
+            ActionIndex = Array.IndexOf(action.State.Actions, action),
+        };
     }
 
-    public GameObject? Prefab() {
+    public CreateObject? Action() {
         var fsm = ObjectUtils.LookupPath(FsmPath)?.GetComponents<PlayMakerFSM>().FirstOrDefault(f => f.FsmName == FsmName);
-        return fsm?.Fsm.States[StateIndex].Actions[ActionIndex] is CreateObject { gameObject.Value: { } prefab } ? prefab : null;
+        return fsm?.Fsm.States[StateIndex].Actions[ActionIndex] as CreateObject;
     }
 }
 
 // an in-place load keeps the scene, so spawns the savestate doesn't know (a roar emitter its dancer would have ended
 // on exiting the state) would live on
 internal static class CreatedObjects {
-    private static readonly List<GameObject> created = [];
+    // the name CreateEmptyObject gives the object it creates without a prefab
+    public const string EmptyObjectName = "EmptyObjectFromNull";
+
+    // the action each spawn came from, null for a CreateEmptyObject without a prefab
+    private static readonly Dictionary<GameObject, CreateObject?> created = [];
+
+    public static bool Contains(GameObject go) => created.ContainsKey(go);
+
+    public static IEnumerable<GameObject> All => created.Keys;
+
+    public static void Register(GameObject go, CreateObject action) => created[go] = action;
+
+    public static void RegisterEmpty(GameObject go) => created[go] = null;
+
+    public static Dictionary<GameObject, SpawnSource> SourcesIn(HashSet<string> sceneNames) {
+        var sources = new Dictionary<GameObject, SpawnSource>();
+        foreach (var (go, action) in created) {
+            if (!go) continue;
+
+            if (action == null) {
+                if (sceneNames.Contains(go.scene.name)) {
+                    sources[go] = SpawnSource.OfEmptyObject(go);
+                }
+            } else if (action.Fsm.FsmComponent is { } fsm && fsm && sceneNames.Contains(fsm.gameObject.scene.name)) {
+                sources[go] = SpawnSource.Of(go, CreateObjectSpawn.Of(action));
+            }
+        }
+
+        return sources;
+    }
 
     // the savestate respawns the ones it captured
     public static void DestroyAll() {
-        var alive = created.Where(go => go).ToList();
+        var alive = created.Keys.Where(go => go).ToList();
         foreach (var go in alive) {
-            // Destroy is deferred, and a respawn of the same path would resolve to the old object
-            Object.DestroyImmediate(go);
+            // destroying an empty object destroys the spawns under it
+            if (go) {
+                // Destroy is deferred, and a respawn of the same path would resolve to the old object
+                Object.DestroyImmediate(go);
+            }
         }
 
         created.Clear();
@@ -169,7 +206,15 @@ internal static class CreatedObjects {
         [HarmonyPatch(typeof(CreateObject), nameof(CreateObject.OnEnter))]
         private static void OnEnter(CreateObject __instance) {
             if (__instance.storeObject.Value is { } go && go) {
-                created.Add(go);
+                Register(go, __instance);
+            }
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(CreateEmptyObject), nameof(CreateEmptyObject.OnEnter))]
+        private static void OnEnter(CreateEmptyObject __instance) {
+            if (!__instance.gameObject.Value && __instance.storeObject.Value is { } go && go) {
+                RegisterEmpty(go);
             }
         }
     }
