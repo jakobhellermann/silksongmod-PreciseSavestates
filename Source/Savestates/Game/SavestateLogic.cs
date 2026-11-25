@@ -207,10 +207,12 @@ public static class SavestateLogic {
                 }
 
                 // a spawn starts its effect over: OnEnable resets the scripts' timers (the boss death wave,
-                // AutoRecycleSelf), animators restart and playOnAwake sounds and bursts play again
+                // AutoRecycleSelf), animators restart and playOnAwake sounds and bursts play again, and renderers and
+                // colliders come back on (CorpseRegular hides an exploded corpse by disabling them)
                 var activated = new HashSet<GameObject>();
                 foreach (var component in spawned.GetComponentsInChildren<Component>()) {
-                    if (component is not (MonoBehaviour or Animator or AudioSource or ParticleSystem) || component is PlayMakerFSM) {
+                    if (component is not (MonoBehaviour or Animator or AudioSource or ParticleSystem or MeshRenderer or Collider2D)
+                        || component is PlayMakerFSM) {
                         continue;
                     }
 
