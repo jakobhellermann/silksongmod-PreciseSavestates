@@ -31,6 +31,7 @@ public class Rigidbody2DConverter : JsonConverter {
         var json = new JObject {
             ["position"] = JToken.FromObject(body.position, serializer),
             ["linearVelocity"] = JToken.FromObject(body.linearVelocity, serializer),
+            ["angularVelocity"] = body.angularVelocity,
             ["gravityScale"] = body.gravityScale,
             ["bodyType"] = JToken.FromObject(body.bodyType, serializer),
         };
@@ -55,6 +56,7 @@ public class Rigidbody2DConverter : JsonConverter {
             RestoredPositions.Add((body, position));
         }
         body.linearVelocity = json["linearVelocity"]!.ToObject<Vector2>(serializer);
+        body.angularVelocity = json.Value<float>("angularVelocity");
         body.gravityScale = json.Value<float>("gravityScale");
 
         return body;
