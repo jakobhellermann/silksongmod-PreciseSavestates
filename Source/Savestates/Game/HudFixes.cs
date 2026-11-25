@@ -64,6 +64,12 @@ public static class HudFixes {
                 continue;
             }
 
+            // at boot: the game's own skip, its `Last HP?` sends the LAST HP ADDED the spool and tool icons wait for
+            if (fsm.ActiveStateName == "Appear Pause") {
+                fsm.SendEvent("INVENTORY OPEN COMPLETE");
+                continue;
+            }
+
             fsm.Fsm.OnEnable();
 
             fsm.FsmVariables.FindFsmBool("Initialised").Value = true;
