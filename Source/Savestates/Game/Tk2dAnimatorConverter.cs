@@ -66,6 +66,8 @@ public class Tk2dAnimatorConverter : JsonConverter {
 
         var clip = token["clip"]?.Value<string>();
         if (clip == null) {
+            // Play() of the clip that still plays is a no-op, so Silk Heart's "Heart Appear" never hits its event again
+            animator.Stop();
             return existingValue;
         }
 
