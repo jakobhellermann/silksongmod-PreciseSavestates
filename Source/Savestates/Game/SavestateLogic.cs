@@ -214,12 +214,17 @@ public static class SavestateLogic {
                 // colliders come back on (CorpseRegular hides an exploded corpse by disabling them)
                 var activated = new HashSet<GameObject>();
                 foreach (var component in spawned.GetComponentsInChildren<Component>()) {
-                    if (component is not (MonoBehaviour or Animator or AudioSource or ParticleSystem or MeshRenderer or Collider2D)
+                    if (component is not (MonoBehaviour or Animator or AudioSource or ParticleSystem or MeshRenderer or Collider2D or Rigidbody2D)
                         || component is PlayMakerFSM) {
                         continue;
                     }
 
                     AddComponent(component, "pool spawn");
+                    // the respawn puts a flung piece back at its prefab position (Song Handmaiden's core_sphere_fling)
+                    if (component is Rigidbody2D) {
+                        AddComponent(component.transform, "pool spawn rigidbody transform");
+                    }
+
                     // a fresh spawn has the children the effect activated on the way inactive (Boss Death Antic's threads)
                     for (var t = component.transform; t != spawned.transform && activated.Add(t.gameObject); t = t.parent) {
                         gameObjectSnapshots.Add(GameObjectSnapshot.Of(t.gameObject));
