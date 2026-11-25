@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using HarmonyLib;
 using PreciseSavestates.Source;
 using PreciseSavestates.Utils;
 using UnityEngine;
@@ -14,8 +15,8 @@ namespace PreciseSavestates.Savestates.Game;
 /// hands it back by moving the body through the one real step before its restore. That step runs on the world before
 /// the restore, so the captured transforms are put at their pose before it too: a body under a captured transform
 /// (HeroBox) would otherwise collide where it was before the load.
-// TODO: bodies spawned from ObjectPool aren't tracked; a position write after the last step (where Unity has no
-// history) still captures the recorded position; a load that reloads the scene moves the bodies after that step
+// TODO: a position write after the last step (where Unity has no history) still captures the recorded position; a
+// load that reloads the scene moves the bodies after that step
 public static class InterpolationHistory {
     private static readonly HashSet<Rigidbody2D> Bodies = [];
     private static readonly Dictionary<Rigidbody2D, Vector2> StepStarts = new();
@@ -57,10 +58,26 @@ public static class InterpolationHistory {
 
     private static void Track(Scene scene) {
         foreach (var root in scene.GetRootGameObjects()) {
-            foreach (var body in root.GetComponentsInChildren<Rigidbody2D>(true)) {
-                if (body.interpolation != RigidbodyInterpolation2D.None) {
-                    Bodies.Add(body);
-                }
+            Track(root);
+        }
+    }
+
+    private static void Track(GameObject root) {
+        foreach (var body in root.GetComponentsInChildren<Rigidbody2D>(true)) {
+            if (body.interpolation != RigidbodyInterpolation2D.None) {
+                Bodies.Add(body);
+            }
+        }
+    }
+
+    [HarmonyPatch]
+    private static class SpawnTracking {
+        // pools fill after the scene load too (an enemy's Start fills its corpse pool)
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(ObjectPool), nameof(ObjectPool.Spawn), typeof(GameObject), typeof(Transform), typeof(Vector3), typeof(Quaternion), typeof(bool))]
+        private static void Spawn(GameObject __result) {
+            if (__result) {
+                Track(__result);
             }
         }
     }
