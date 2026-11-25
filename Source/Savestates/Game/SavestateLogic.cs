@@ -255,6 +255,22 @@ public static class SavestateLogic {
                             ListenForAnimationEvent a => a.Target,
                             _ => null,
                         };
+                        var animationEventsOwner = action switch {
+                            Tk2dPlayAnimationWithEvents a => a.gameObject,
+                            Tk2dPlayAnimationWithEventsV2 a => a.gameObject,
+                            Tk2dPlayAnimationWithEventsV3 a => a.gameObject,
+                            Tk2dPlayRandomAnimationWithEvents a => a.gameObject,
+                            Tk2dWatchAnimationEvents a => a.gameObject,
+                            Tk2dWatchAnimationEventsV2 a => a.gameObject,
+                            Tk2dWatchAnimationEventsV3 a => a.gameObject,
+                            _ => null,
+                        };
+                        // the state waits for the target's clip events (Heavy Sentry's Jump Slam Charge Effect)
+                        if (animationEventsOwner != null && fsm.Fsm.GetOwnerDefaultTarget(animationEventsOwner) is { } animated && animated
+                            && animated.GetComponent<tk2dSpriteAnimator>() is { } eventsAnimator && eventsAnimator) {
+                            AddComponent(eventsAnimator, "tk2d animation events target");
+                        }
+
                         if (action is SetMeshRenderer smr) {
                             var smrTarget = fsm.Fsm.GetOwnerDefaultTarget(smr.gameObject);
                             if (smrTarget) {
