@@ -80,9 +80,16 @@ public sealed class PoolSpawn {
         "Block Hit v2",
     ];
 
+    // not tracked by savestate, keep during in place load
+    private static readonly Type[] keptOnLoad = [
+        typeof(PromptMarker), // Challenge prompt
+    ];
+
     // HUD popups live as long as their display coroutine, which isn't restored, so a respawned one never goes away
     public static bool IsIgnored(GameObject prefab) =>
-        ignored.Contains(prefab.name) || prefab.GetComponent<UIMsgPopupBaseBase>();
+        ignored.Contains(prefab.name) || prefab.GetComponent<UIMsgPopupBaseBase>() || IsKeptOnLoad(prefab);
+
+    public static bool IsKeptOnLoad(GameObject prefab) => keptOnLoad.Any(type => prefab.GetComponent(type));
 
     public required string PrefabName;
     // tells apart equally named prefabs, like the two Audio Player Actors
