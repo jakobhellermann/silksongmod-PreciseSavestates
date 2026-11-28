@@ -796,8 +796,9 @@ public static class SavestateLogic {
     }
 
     internal static void RecycleSpawns() {
-        var spawned = ObjectPool.instance.spawnedObjects.Keys
-            .Where(go => go && !go.transform.parent)
+        var spawned = ObjectPool.instance.spawnedObjects
+            .Where(pair => pair.Key && !pair.Key.transform.parent && !PoolSpawn.IsKeptOnLoad(pair.Value))
+            .Select(pair => pair.Key)
             .ToList();
         foreach (var go in spawned) {
             ObjectPool.Recycle(go);
