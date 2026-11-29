@@ -105,6 +105,7 @@ public static class SavestateLogic {
             AddComponent(player.GetComponent<HeroWaterController>(), "player water controller");
             // UmbrellaMotionX activates it on entering a float state and deactivates it on exit, which an FSM restore skips
             AddComponent(player.GetComponent<UmbrellaWindObject>(), "player umbrella wind");
+            AddComponent(ManagerSingleton<InteractManager>.Instance, "interact manager");
             foreach (var thunk in player.GetComponentsInChildren<NailSlashTerrainThunk>(true)) {
                 AddComponent(thunk, "player slash terrain thunk");
             }
