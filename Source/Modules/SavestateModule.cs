@@ -262,15 +262,18 @@ public class SavestateModule(
 
     private SavestateUIState uiState = SavestateUIState.Off;
 
+    private TimeManager.TimeControlInstance? uiFreeze;
+
     private SavestateUIState UiState {
         get => uiState;
         set {
             uiState = value;
             if (uiState == SavestateUIState.Off) {
-                Time.timeScale = 1;
+                uiFreeze?.Release();
+                uiFreeze = null;
                 HeroController.UnsafeInstance.UnPause();
             } else {
-                Time.timeScale = 0;
+                uiFreeze ??= TimeManager.CreateTimeControl(0);
                 HeroController.UnsafeInstance.Pause();
             }
         }
