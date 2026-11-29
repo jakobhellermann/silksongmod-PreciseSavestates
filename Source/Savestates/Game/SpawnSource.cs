@@ -91,6 +91,10 @@ public sealed class PoolSpawn {
 
     public static bool IsKeptOnLoad(GameObject prefab) => keptOnLoad.Any(type => prefab.GetComponent(type));
 
+    // unparented, or moved under a scene object (Silk Boss's Dazed Effect)
+    public static bool IsReplacedByLoad(GameObject spawned) =>
+        !spawned.transform.parent || spawned.scene != ObjectUtils.DontDestroyScene;
+
     public required string PrefabName;
     // tells apart equally named prefabs, like the two Audio Player Actors
     public required string[] Components;

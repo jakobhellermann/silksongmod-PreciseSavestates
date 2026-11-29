@@ -187,27 +187,18 @@ public static class SavestateLogic {
                 CaptureFsm(fsm);
             }
 
-            // in root order, so a load respawns them under the same path indices
-            var capturedSpawns = new HashSet<GameObject>();
-            foreach (var spawned in gm.gameObject.scene.GetRootGameObjects()) {
-                if (!ObjectPool.instance.spawnedObjects.TryGetValue(spawned, out var prefab)) {
-                    continue;
-                }
-
-                if (PoolSpawn.IsIgnored(prefab)) {
-                    continue;
-                }
-
-                capturedSpawns.Add(spawned);
-                gameObjectSnapshots.Add(GameObjectSnapshot.Of(spawned, SpawnSource.Of(spawned, PoolSpawn.Of(prefab))));
+            var poolSpawns = ObjectPool.instance.spawnedObjects
+                .Where(pair => pair.Key && PoolSpawn.IsReplacedByLoad(pair.Key) && !PoolSpawn.IsIgnored(pair.Value))
+                .ToList();
+            foreach (var (spawned, _) in poolSpawns) {
                 AddComponent(spawned.transform, "pool spawn transform");
 
-                var fsms = spawned.GetComponentsInChildren<PlayMakerFSM>(true);
-                foreach (var fsm in fsms) {
-                    CaptureFsm(fsm);
+                // the scene's FSMs are already captured
+                if (!sceneNames.Contains(spawned.scene.name)) {
+                    foreach (var fsm in spawned.GetComponentsInChildren<PlayMakerFSM>(true)) {
+                        CaptureFsm(fsm);
+                    }
                 }
-
-                CaptureRespawnedState(spawned, gameObjectSnapshots);
             }
 
             // the hero FSMs' states are already captured with the player, this adds the objects they toggle
@@ -408,7 +399,10 @@ public static class SavestateLogic {
             // skip prefab assets in FSM GameObject variables
             gameObjectTargets.RemoveWhere(go => !go.scene.IsValid());
             var spawnSources = CreatedObjects.SourcesIn(sceneNames);
-            // a load destroys every CreateObject spawn, so each one needs its source to come back
+            foreach (var (spawned, prefab) in poolSpawns) {
+                spawnSources[spawned] = SpawnSource.Of(spawned, PoolSpawn.Of(prefab));
+            }
+            // a load destroys or recycles every spawn, so each one needs its source to come back
             gameObjectTargets.UnionWith(spawnSources.Keys);
 
             // before the other snapshots, whose paths may go through a reparented object and only resolve once it moved
@@ -424,8 +418,6 @@ public static class SavestateLogic {
                 }
             }
 
-            // they carry their own snapshot with the spawn source
-            gameObjectTargets.ExceptWith(capturedSpawns);
             // a respawn takes the next spawn index under its parent, so parents and lower indices come first, and the
             // other snapshots may lie below a respawn (a Song Automaton Tiny's Dash Effect)
             var spawnsInHierarchyOrder = gameObjectTargets.Where(spawnSources.ContainsKey).OrderBy(go => SiblingPath(go.transform), SiblingPathOrder).ToList();
@@ -806,7 +798,7 @@ public static class SavestateLogic {
 
     internal static void RecycleSpawns() {
         var spawned = ObjectPool.instance.spawnedObjects
-            .Where(pair => pair.Key && !pair.Key.transform.parent && !PoolSpawn.IsKeptOnLoad(pair.Value))
+            .Where(pair => pair.Key && PoolSpawn.IsReplacedByLoad(pair.Key) && !PoolSpawn.IsKeptOnLoad(pair.Value))
             .Select(pair => pair.Key)
             .ToList();
         foreach (var go in spawned) {
