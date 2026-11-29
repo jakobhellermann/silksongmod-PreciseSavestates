@@ -16,7 +16,7 @@ public static class ObjectUtils {
     // spawns share their prefab's name, so their segment carries the index among equal-named spawns
     private const char SpawnIndexSeparator = '#';
 
-    private static Scene DontDestroyScene => GameManager.instance.gameObject.scene;
+    internal static Scene DontDestroyScene => GameManager.instance.gameObject.scene;
     private static Scene MainScene => SceneManager.GetSceneByName(GameManager.instance.sceneName);
 
     public static string ObjectPath(GameObject obj) {
@@ -56,10 +56,10 @@ public static class ObjectUtils {
         return segments.Join(delimiter: "/");
     }
 
-    private static bool IsIndexedSpawn(GameObject go) => CreatedObjects.Contains(go) || IsPoolRoot(go);
+    private static bool IsIndexedSpawn(GameObject go) => CreatedObjects.Contains(go) || IsReplacedPoolSpawn(go);
 
-    private static bool IsPoolRoot(GameObject go) =>
-        !go.transform.parent && go.scene == DontDestroyScene && ObjectPool.instance.spawnedObjects.ContainsKey(go);
+    private static bool IsReplacedPoolSpawn(GameObject go) =>
+        ObjectPool.instance.spawnedObjects.ContainsKey(go) && PoolSpawn.IsReplacedByLoad(go);
 
     // where a path continues: a detached root's original parent
     internal static Transform? PathParent(Transform transform) =>
@@ -80,9 +80,7 @@ public static class ObjectUtils {
     // Automaton Tiny is detached from the Ready Flies its siblings are still in)
     private static List<GameObject> EqualSpawns(string name, Transform? pathParent, Scene scene) {
         GameObject[]? roots = null;
-        var candidates = pathParent == null && scene == DontDestroyScene
-            ? CreatedObjects.All.Concat(ObjectPool.instance.spawnedObjects.Keys.Where(go => go && IsPoolRoot(go)))
-            : CreatedObjects.All;
+        var candidates = CreatedObjects.All.Concat(ObjectPool.instance.spawnedObjects.Keys.Where(go => go && PoolSpawn.IsReplacedByLoad(go)));
 
         return candidates
             .Where(go => go && PathParent(go.transform) == pathParent && (pathParent != null || go.scene == scene) && go.name == name)
