@@ -105,6 +105,7 @@ public static class SavestateLogic {
             AddComponent(player.GetComponent<HeroWaterController>(), "player water controller");
             // UmbrellaMotionX activates it on entering a float state and deactivates it on exit, which an FSM restore skips
             AddComponent(player.GetComponent<UmbrellaWindObject>(), "player umbrella wind");
+            AddComponent(ManagerSingleton<InteractManager>.Instance, "interact manager");
             // the current crest's attacks; an attack enables its colliders from its slash animation's events
             NailAttackBase?[] attacks = [
                 player.normalSlash, player.alternateSlash, player.upSlash, player.altUpSlash, player.downSlash,

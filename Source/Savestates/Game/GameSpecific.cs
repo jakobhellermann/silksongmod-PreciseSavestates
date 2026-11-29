@@ -98,6 +98,8 @@ public static class GameSpecific {
         FieldAllowlist = new Dictionary<Type, string[]> {
             { typeof(Transform), [nameof(Transform.localPosition), nameof(Transform.localRotation), nameof(Transform.localScale)] },
             { typeof(MeshRenderer), [] },
+            // currentInteractable and allInteractables follow the kept prompt and the interactables' triggers
+            { typeof(InteractManager), [nameof(InteractManager.blockingInteractable)] },
             // the reset actions whoever spawned the object registered this session
             { typeof(RecycleResetHandler), [] },
             { typeof(Renderer), [nameof(Renderer.enabled)] },
