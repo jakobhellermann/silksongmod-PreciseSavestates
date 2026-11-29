@@ -22,7 +22,7 @@ public class Savestate {
     public List<RandomAudioTableSnapshot>? AudioTableSnapshots;
     public List<GameObjectSnapshot>? GameObjectSnapshots;
     public DialogueSnapshot? Dialogue;
-    
+
     public Random.State? RandomState;
 
     public float? GameTime;

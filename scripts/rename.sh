@@ -19,12 +19,12 @@ fd --hidden --type f "${EXCLUDE[@]}" . -x perl -i -pe "s/\Q$FROM\E/$TO/g; s/\Q$F
 
 # Rename files and directories (deepest first so parent renames don't break paths)
 fd --hidden -0 "${EXCLUDE[@]}" "$FROM" . | sort -rz | while IFS= read -rd '' path; do
-    new_path="${path//$FROM/$TO}"
-    [ "$path" != "$new_path" ] && mv "$path" "$new_path"
+	new_path="${path//$FROM/$TO}"
+	[ "$path" != "$new_path" ] && mv "$path" "$new_path"
 done
 fd --hidden -0 "${EXCLUDE[@]}" "$FROM_LOWER" . | sort -rz | while IFS= read -rd '' path; do
-    new_path="${path//$FROM_LOWER/$TO_LOWER}"
-    [ "$path" != "$new_path" ] && mv "$path" "$new_path"
+	new_path="${path//$FROM_LOWER/$TO_LOWER}"
+	[ "$path" != "$new_path" ] && mv "$path" "$new_path"
 done
 
 # Replace github username placeholder (case-insensitive)
