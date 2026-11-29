@@ -207,35 +207,7 @@ public static class SavestateLogic {
                     CaptureFsm(fsm);
                 }
 
-                // a spawn starts its effect over: OnEnable resets the scripts' timers (the boss death wave,
-                // AutoRecycleSelf), animators restart and playOnAwake sounds and bursts play again, and renderers and
-                // colliders come back on (CorpseRegular hides an exploded corpse by disabling them)
-                var activated = new HashSet<GameObject>();
-                foreach (var component in spawned.GetComponentsInChildren<Component>()) {
-                    if (component is not (MonoBehaviour or Animator or AudioSource or ParticleSystem or MeshRenderer or Collider2D or Rigidbody2D)
-                        || component is PlayMakerFSM) {
-                        continue;
-                    }
-
-                    AddComponent(component, "pool spawn");
-                    // the respawn puts a flung piece back at its prefab position (Song Handmaiden's core_sphere_fling)
-                    if (component is Rigidbody2D) {
-                        AddComponent(component.transform, "pool spawn rigidbody transform");
-                    }
-
-                    // a fresh spawn has the children the effect activated on the way inactive (Boss Death Antic's threads)
-                    for (var t = component.transform; t != spawned.transform && activated.Add(t.gameObject); t = t.parent) {
-                        gameObjectSnapshots.Add(GameObjectSnapshot.Of(t.gameObject));
-                    }
-                }
-
-                // and the respawn turns on children the effect already switched off (Boss Death Explosion's
-                // ActivateAllChildren brought its finished wave back)
-                foreach (var child in spawned.GetComponentsInChildren<Transform>(true)) {
-                    if (!child.gameObject.activeSelf && activated.Add(child.gameObject)) {
-                        gameObjectSnapshots.Add(GameObjectSnapshot.Of(child.gameObject));
-                    }
-                }
+                CaptureRespawnedState(spawned, gameObjectSnapshots);
             }
 
             // the hero FSMs' states are already captured with the player, this adds the objects they toggle
@@ -456,9 +428,12 @@ public static class SavestateLogic {
             gameObjectTargets.ExceptWith(capturedSpawns);
             // a respawn takes the next spawn index under its parent, so parents and lower indices come first, and the
             // other snapshots may lie below a respawn (a Song Automaton Tiny's Dash Effect)
-            var spawnsInHierarchyOrder = gameObjectTargets.Where(spawnSources.ContainsKey).OrderBy(go => SiblingPath(go.transform), SiblingPathOrder);
+            var spawnsInHierarchyOrder = gameObjectTargets.Where(spawnSources.ContainsKey).OrderBy(go => SiblingPath(go.transform), SiblingPathOrder).ToList();
             gameObjectSnapshots.AddRange(spawnsInHierarchyOrder.Select(go => GameObjectSnapshot.Of(go, spawnSources[go])));
             gameObjectSnapshots.AddRange(gameObjectTargets.Where(go => !spawnSources.ContainsKey(go)).Select(go => GameObjectSnapshot.Of(go)));
+            foreach (var spawned in spawnsInHierarchyOrder) {
+                CaptureRespawnedState(spawned, gameObjectSnapshots);
+            }
             foreach (var ps in gameObjectTargets.Where(go => go.activeInHierarchy).SelectMany(go => go.GetComponentsInChildren<ParticleSystem>())) {
                 // a scene effect's ParticleSystemAutoRecycle destroys it once played (Battle Gate's Plat Dust)
                 AddComponent(ps, "particle system", optional: true);
@@ -506,6 +481,43 @@ public static class SavestateLogic {
         };
 
         return savestate;
+
+        // a spawn starts its effect over: OnEnable resets the scripts' timers (the boss death wave, AutoRecycleSelf),
+        // animators restart and playOnAwake sounds and bursts play again, and renderers and colliders come back on
+        // (CorpseRegular hides an exploded corpse by disabling them)
+        void CaptureRespawnedState(GameObject spawned, List<GameObjectSnapshot> snapshots) {
+            // its snapshot deactivates the respawn before any Update (Boss Death FinalHit after DeactivateAfterDelay)
+            if (!spawned.activeInHierarchy) {
+                return;
+            }
+
+            var activated = new HashSet<GameObject>();
+            foreach (var component in spawned.GetComponentsInChildren<Component>()) {
+                if (component is not (MonoBehaviour or Animator or AudioSource or ParticleSystem or MeshRenderer or Collider2D or Rigidbody2D)
+                    || component is PlayMakerFSM) {
+                    continue;
+                }
+
+                AddComponent(component, "spawn");
+                // the respawn puts a flung piece back at its prefab position (Song Handmaiden's core_sphere_fling)
+                if (component is Rigidbody2D) {
+                    AddComponent(component.transform, "spawn rigidbody transform");
+                }
+
+                // a fresh spawn has the children the effect activated on the way inactive (Boss Death Antic's threads)
+                for (var t = component.transform; t != spawned.transform && activated.Add(t.gameObject); t = t.parent) {
+                    snapshots.Add(GameObjectSnapshot.Of(t.gameObject));
+                }
+            }
+
+            // and the respawn turns on children the effect already switched off (Boss Death Explosion's
+            // ActivateAllChildren brought its finished wave back)
+            foreach (var child in spawned.GetComponentsInChildren<Transform>(true)) {
+                if (!child.gameObject.activeSelf && activated.Add(child.gameObject)) {
+                    snapshots.Add(GameObjectSnapshot.Of(child.gameObject));
+                }
+            }
+        }
 
         void AddComponent(Component? component, string label, bool optional = false) {
             if (!component) {
