@@ -807,7 +807,7 @@ public static class SavestateLogic {
     }
 
     // the UpdateBatcher registers one animator per GameObject, which drives all of its siblings
-    private static IEnumerable<VectorCurveAnimator> ActiveCurveAnimators() =>
+    internal static IEnumerable<VectorCurveAnimator> ActiveCurveAnimators() =>
         GameManager.instance.GetComponent<UpdateBatcher>().lateUpdates.List
             .OfType<VectorCurveAnimator>()
             .SelectMany(a => a.GetComponents<VectorCurveAnimator>());
@@ -815,7 +815,7 @@ public static class SavestateLogic {
     private static IEnumerable<PlayMakerFSM> HeroFsms(HeroController player) =>
         player.GetComponents<PlayMakerFSM>().Append(player.vignetteFSM);
 
-    private static IEnumerable<T> SceneComponents<T>() where T : Component {
+    internal static IEnumerable<T> SceneComponents<T>() where T : Component {
         for (var i = 0; i < SceneManager.sceneCount; i++) {
             foreach (var root in SceneManager.GetSceneAt(i).GetRootGameObjects()) {
                 foreach (var component in root.GetComponentsInChildren<T>(true)) {
@@ -868,10 +868,7 @@ public static class SavestateLogic {
         var applyTotal = Stopwatch.StartNew();
         var sw = Stopwatch.StartNew();
         var containsScene = !string.IsNullOrEmpty(savestate.Scene);
-        var restoredFsms = new List<PlayMakerFSM>();
-        var restoredHero = false;
-        var restoredCurveAnimators = new List<VectorCurveAnimator>();
-        var restoredBreakables = new List<Breakable>();
+        var restoredComponents = new List<Component>();
         var afterRestore = new List<(Component Component, Action<Component> Apply)>();
         InterpolationHistory.DiscardUnplaced();
         Rigidbody2DConverter.ClearRestored();
@@ -901,23 +898,15 @@ public static class SavestateLogic {
         if (savestate.ComponentSnapshots != null) {
             phases.Enter("components");
             foreach (var mb in savestate.ComponentSnapshots) {
-                var restored = mb.Restore();
-                foreach (var (type, apply) in GameSpecific.AfterRestore) {
-                    if (type.IsInstanceOfType(restored)) {
-                        afterRestore.Add((restored!, apply));
-                    }
+                if (mb.Restore() is not { } restored) {
+                    continue;
                 }
 
-                switch (restored) {
-                    case HeroController:
-                        restoredHero = true;
-                        break;
-                    case VectorCurveAnimator animator:
-                        restoredCurveAnimators.Add(animator);
-                        break;
-                    case Breakable breakable:
-                        restoredBreakables.Add(breakable);
-                        break;
+                restoredComponents.Add(restored);
+                foreach (var (type, apply) in GameSpecific.AfterRestore) {
+                    if (type.IsInstanceOfType(restored)) {
+                        afterRestore.Add((restored, apply));
+                    }
                 }
             }
 
@@ -936,7 +925,7 @@ public static class SavestateLogic {
             DialogueSnapshot.RestoreDuring(savestate.Dialogue, () => {
                 foreach (var fsm in savestate.FsmSnapshots) {
                     if (fsm.Restore() is { } restored) {
-                        restoredFsms.Add(restored);
+                        restoredComponents.Add(restored);
                     }
                 }
             });
@@ -993,12 +982,7 @@ public static class SavestateLogic {
             var delta = Time.timeAsDouble - gameTime;
             var frameDelta = Time.frameCount - gameFrameCount;
             Log.Info($"- Rebasing absolute times by {delta:F3}s and {frameDelta} frames");
-            if (restoredHero) {
-                AbsoluteTimeRebase.RebaseHero(HeroController.UnsafeInstance, delta, frameDelta);
-            }
-            AbsoluteTimeRebase.RebaseFsms(restoredFsms, delta);
-            AbsoluteTimeRebase.RebaseCurveAnimators(restoredCurveAnimators, delta);
-            AbsoluteTimeRebase.RebaseBreakables(restoredBreakables, delta);
+            AbsoluteTimeRebase.Rebase(restoredComponents, delta, frameDelta);
         }
 
         timing?.Add("apply", applyTotal.ElapsedMilliseconds);

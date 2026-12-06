@@ -6,6 +6,7 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using PreciseSavestates.Source;
 using PreciseSavestates.Utils;
+using UnityEngine;
 
 namespace PreciseSavestates.Savestates.Game;
 
@@ -33,7 +34,52 @@ public static class AbsoluteTimeRebase {
     private static FieldInfo Field(Type type, string name) =>
         type.GetFieldInfo(name, ReflectionExtension.InstanceAnyVisibility) ?? throw new MissingFieldException(type.FullName, name);
 
-    public static void RebaseHero(HeroController hero, double delta, int frameDelta) {
+    /// Shifts the timestamps the given components hold; components of other types hold none.
+    public static void Rebase(IEnumerable<Component> components, double delta, int frameDelta) {
+        foreach (var component in components) {
+            switch (component) {
+                case HeroController hero:
+                    RebaseHero(hero, delta, frameDelta);
+                    break;
+                case PlayMakerFSM fsm:
+                    RebaseFsm(fsm.Fsm, delta);
+                    break;
+                case Breakable breakable:
+                    breakable.hitCooldownEndTime += delta;
+                    break;
+                case VectorCurveAnimator animator:
+                    animator.nextUpdateTime += delta;
+                    break;
+            }
+        }
+    }
+
+    /// Shifts all live absolute-time state and the tracked coroutine waits.
+    public static void RebaseAll(double delta, int frameDelta) {
+        Log.Info($"Rebasing absolute times by {delta:F3}s and {frameDelta} frames");
+        Rebase(LiveHolders(), delta, frameDelta);
+        CoroutineSnapshot.Rebase(delta);
+    }
+
+    private static IEnumerable<Component> LiveHolders() {
+        if (HeroController.UnsafeInstance is { } hero) {
+            yield return hero;
+        }
+
+        foreach (var fsm in PlayMakerFSM.FsmList.Where(fsm => fsm)) {
+            yield return fsm;
+        }
+
+        foreach (var breakable in SavestateLogic.SceneComponents<Breakable>()) {
+            yield return breakable;
+        }
+
+        foreach (var animator in SavestateLogic.ActiveCurveAnimators()) {
+            yield return animator;
+        }
+    }
+
+    private static void RebaseHero(HeroController hero, double delta, int frameDelta) {
         foreach (var field in HeroFields) {
             switch (field.GetValue(hero)) {
                 case float f:
@@ -59,7 +105,7 @@ public static class AbsoluteTimeRebase {
 
     /// Shifts the named float variables any action stores `Time.time` into, plus such inline values in the
     /// active state (inline values of other states get rewritten on entry).
-    public static void RebaseFsm(Fsm fsm, double delta) {
+    private static void RebaseFsm(Fsm fsm, double delta) {
         var shifted = new HashSet<FsmFloat>();
 
         void Shift(FsmFloat? value) {
@@ -91,34 +137,6 @@ public static class AbsoluteTimeRebase {
                 }
             }
         }
-    }
-
-    public static void RebaseBreakables(IEnumerable<Breakable> breakables, double delta) {
-        foreach (var breakable in breakables) {
-            breakable.hitCooldownEndTime += delta;
-        }
-    }
-
-    public static void RebaseCurveAnimators(IEnumerable<VectorCurveAnimator> animators, double delta) {
-        foreach (var animator in animators) {
-            animator.nextUpdateTime += delta;
-        }
-    }
-
-    public static void RebaseFsms(IEnumerable<PlayMakerFSM> fsms, double delta) {
-        foreach (var fsm in fsms.Where(fsm => fsm)) {
-            RebaseFsm(fsm.Fsm, delta);
-        }
-    }
-
-    /// Shifts all live absolute-time state of the hero, every running FSM and the tracked coroutine waits.
-    public static void RebaseAll(double delta, int frameDelta) {
-        Log.Info($"Rebasing absolute times by {delta:F3}s and {frameDelta} frames");
-        if (HeroController.UnsafeInstance is { } hero) {
-            RebaseHero(hero, delta, frameDelta);
-        }
-        RebaseFsms(PlayMakerFSM.FsmList, delta);
-        CoroutineSnapshot.Rebase(delta);
     }
 
     private static FsmFloat? AbsoluteTimeStore(FsmStateAction action) => action switch {
