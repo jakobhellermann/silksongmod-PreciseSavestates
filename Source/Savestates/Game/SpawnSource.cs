@@ -86,10 +86,11 @@ public sealed class PoolSpawn {
     ];
 
     // HUD popups live as long as their display coroutine, which isn't restored, so a respawned one never goes away
+    // a prefab destroyed since the spawn can't spawn it again
     public static bool IsIgnored(GameObject prefab) =>
-        ignored.Contains(prefab.name) || prefab.GetComponent<UIMsgPopupBaseBase>() || IsKeptOnLoad(prefab);
+        !prefab || ignored.Contains(prefab.name) || prefab.GetComponent<UIMsgPopupBaseBase>() || IsKeptOnLoad(prefab);
 
-    public static bool IsKeptOnLoad(GameObject prefab) => keptOnLoad.Any(type => prefab.GetComponent(type));
+    public static bool IsKeptOnLoad(GameObject prefab) => prefab && keptOnLoad.Any(type => prefab.GetComponent(type));
 
     // an ignored spawn can hang under a captured object
     public static bool IsInIgnoredSpawn(Transform transform) {
