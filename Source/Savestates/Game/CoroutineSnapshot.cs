@@ -254,6 +254,10 @@ public class CoroutineSnapshot {
             runner = ObjectUtils.LookupObjectComponentPath(Runner) as MonoBehaviour
                      ?? throw new InvalidOperationException($"Savestate stored coroutine {Method} running on {Runner}, which does not exist at load time");
         }
+        if (!runner.gameObject.activeInHierarchy) {
+            throw new InvalidOperationException($"Savestate stored coroutine {Method} running on {Runner ?? Owner}, which is inactive at load time");
+        }
+
         runners[iterator] = runner;
         running[iterator] = new Pending(Yield, clock - (Wait - Remaining), Wait, null, StartFrame);
 

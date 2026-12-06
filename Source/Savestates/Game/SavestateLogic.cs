@@ -345,6 +345,9 @@ public static class SavestateLogic {
             var spawnsInHierarchyOrder = gameObjectTargets.Where(spawnSources.ContainsKey).OrderBy(go => SiblingPath(go.transform), SiblingPathOrder).ToList();
             gameObjectSnapshots.AddRange(spawnsInHierarchyOrder.Select(go => GameObjectSnapshot.Of(go, spawnSources[go])));
             gameObjectSnapshots.AddRange(gameObjectTargets.Where(go => !spawnSources.ContainsKey(go)).Select(go => GameObjectSnapshot.Of(go)));
+            // an ActivationRange switches its children off until the hero enters it
+            gameObjectSnapshots.AddRange(enemies.SelectMany(hm => hm.GetComponentsInParent<Transform>(true)).Select(t => t.gameObject)
+                .Distinct().Where(go => go.activeSelf && !gameObjectTargets.Contains(go)).Select(go => GameObjectSnapshot.Of(go)));
             foreach (var spawned in spawnsInHierarchyOrder) {
                 CaptureRespawnedState(spawned, gameObjectSnapshots);
             }
