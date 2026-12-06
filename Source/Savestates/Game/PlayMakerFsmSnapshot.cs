@@ -59,6 +59,8 @@ public class PlayMakerFsmSnapshot {
         typeof(FaceObjectV2),
         // OnEnter only subscribes to the target's CaptureAnimationEvent
         typeof(ListenForAnimationEvent),
+        // OnEnter caches the target's ParticleSystem, which is never captured, and OnUpdate dereferences it
+        typeof(SetParticleEmissionSpeed),
     ];
 
     // Types of safely ignorable unsaved fsm asset variables, they only pick which sound plays
