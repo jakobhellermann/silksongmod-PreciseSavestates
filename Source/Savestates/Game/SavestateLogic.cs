@@ -331,16 +331,12 @@ public static class SavestateLogic {
             // a load destroys or recycles every spawn, so each one needs its source to come back
             gameObjectTargets.UnionWith(spawnSources.Keys);
 
-            // before the other snapshots, whose paths may go through a reparented object and only resolve once it moved
-            foreach (var (detached, reparent) in sceneNames.Select(SceneManager.GetSceneByName).SelectMany(FlingChildrenReparent.In)) {
-                gameObjectSnapshots.Add(GameObjectSnapshot.Of(detached, reparent: new ReparentSource { FlingChildren = reparent }));
-                gameObjectTargets.Remove(detached);
-
-                AddComponent(detached.transform, "reparented transform");
-
-                foreach (var rb in detached.GetComponentsInChildren<Rigidbody2D>()) {
-                    AddComponent(rb, "reparented rigidbody");
-                    AddComponent(rb.transform, "reparented rigidbody transform");
+            // a load puts them back where they hung
+            foreach (var moved in sceneNames.Select(SceneManager.GetSceneByName).SelectMany(MovedObjects.In)) {
+                gameObjectTargets.Add(moved.gameObject);
+                AddComponent(moved, "moved transform");
+                foreach (var (component, label) in GameSpecific.MovedObjectState(moved)) {
+                    AddComponent(component, label);
                 }
             }
 
@@ -454,11 +450,6 @@ public static class SavestateLogic {
         for (var current = transform; current; current = ObjectUtils.PathParent(current)) {
             var scene = current.gameObject.scene;
             path.Add(ObjectUtils.PathPosition(current, scene.GetRootGameObjects));
-
-            // Song Handmaiden detaches its Rest Pivot and then moves itself under it
-            if (!current.parent && ObjectUtils.PathParent(current) is { } originalParent && originalParent.IsChildOf(current)) {
-                break;
-            }
         }
         path.Reverse();
         return path;
@@ -771,7 +762,7 @@ public static class SavestateLogic {
     // a destroyed object (a defeated boss) only comes back with a scene load
     private static bool HasDestroyedTarget(Savestate savestate) {
         var createdByLoad = (savestate.GameObjectSnapshots ?? [])
-            .Where(go => go.Source != null || go.Reparent != null)
+            .Where(go => go.Source != null)
             .Select(go => go.Path)
             .ToList();
 
@@ -875,8 +866,22 @@ public static class SavestateLogic {
 
         if (savestate.GameObjectSnapshots != null) {
             phases.Enter("gameobjects");
-            foreach (var go in savestate.GameObjectSnapshots) {
-                go.Restore();
+            var placements = new List<(Transform Moved, Transform? Parent)>();
+            foreach (var snapshot in savestate.GameObjectSnapshots) {
+                if (snapshot.Restore() is { } go && snapshot.TryGetPlacement(go, out var parent)) {
+                    placements.Add((go.transform, parent));
+                }
+            }
+
+            // to the root first: a moved object can hang under one that is still below it
+            foreach (var (moved, parent) in placements.OrderBy(placement => placement.Parent != null)) {
+                if (parent && parent!.IsChildOf(moved)) {
+                    throw new InvalidOperationException($"Can't place {ObjectUtils.ObjectPath(moved.gameObject)} under its own child {ObjectUtils.ObjectPath(parent.gameObject)}");
+                }
+
+                Log.Info($"- Placed {ObjectUtils.ObjectPath(moved.gameObject)} under {(parent ? ObjectUtils.ObjectPath(parent!.gameObject) : "the scene root")}");
+                MovedObjects.RecordMove(moved);
+                moved.SetParent(parent, worldPositionStays: true);
             }
 
             // Only a scene savestate captured the scene's enemies; an in-place apply knows none of them

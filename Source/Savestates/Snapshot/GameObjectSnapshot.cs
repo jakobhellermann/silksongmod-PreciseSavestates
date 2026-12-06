@@ -1,3 +1,4 @@
+using System;
 using JetBrains.Annotations;
 using PreciseSavestates.Savestates.Game;
 using PreciseSavestates.Utils;
@@ -12,21 +13,21 @@ public class GameObjectSnapshot {
     public bool Active;
     // set for objects that only exist at runtime
     public SpawnSource? Source;
-    // set for objects the game moved in the hierarchy at runtime
-    public ReparentSource? Reparent;
-    // detached from its original parent, which a scene load puts it back under
-    public bool Detached;
+    // set for objects the game moved: the path of the parent they hang under, "" for the scene root
+    public string? Parent;
 
-    public static GameObjectSnapshot Of(GameObject go, SpawnSource? source = null, ReparentSource? reparent = null) => new() {
+    public static GameObjectSnapshot Of(GameObject go, SpawnSource? source = null) => new() {
         Path = ObjectUtils.ObjectPath(go),
         Layer = go.layer,
-        Detached = !go.transform.parent && DetachedRoots.IsDetached(go.transform),
         Active = go.activeSelf,
         Source = source,
-        Reparent = reparent,
+        Parent = MovedObjects.IsMoved(go.transform) ? ParentPath(go.transform) : null,
     };
 
-    public bool Restore() {
+    private static string ParentPath(Transform transform) =>
+        transform.parent ? ObjectUtils.ObjectPath(transform.parent.gameObject) : "";
+
+    public GameObject? Restore() {
         var go = ObjectUtils.LookupPath(Path);
         if (!go && Source?.Spawn() is { } spawned) {
             Log.Info($"- Respawned {Path}");
@@ -41,30 +42,33 @@ public class GameObjectSnapshot {
                 }
             }
         }
-        if (!go && Reparent?.Apply() is { } reparented) {
-            Log.Info($"- Reparented {Path}");
-            go = reparented;
-        }
         if (!go) {
             Log.Error($"Savestate stored GameObject state on {Path}, which does not exist at load time");
-            return false;
+            return null;
         }
 
-        var currentParent = go!.transform.parent;
-        if (Detached && currentParent) {
-            Log.Info($"- Detached {Path}");
-            go.transform.SetParent(null, worldPositionStays: true);
-            DetachedRoots.Register(go.transform, currentParent);
-        } else if (!Detached && !currentParent && DetachedRoots.OriginalParent(go.transform) is { } originalParent) {
-            Log.Info($"- Reattached {Path}");
-            go.transform.SetParent(originalParent, worldPositionStays: true);
-        }
-
-        go.layer = Layer;
+        go!.layer = Layer;
         if (go.activeSelf != Active) {
             go.SetActive(Active);
         }
 
-        return true;
+        return go;
+    }
+
+    /// The parent <paramref name="go" /> hung under at save time, if the game moved it since or before
+    public bool TryGetPlacement(GameObject go, out Transform? parent) {
+        if (Parent == null) {
+            parent = null;
+            return MovedObjects.TryGetOriginalParent(go.transform, out parent) && go.transform.parent != parent;
+        }
+
+        if (Parent == "") {
+            parent = null;
+            return go.transform.parent;
+        }
+
+        parent = ObjectUtils.LookupPath(Parent)?.transform
+                 ?? throw new InvalidOperationException($"Savestate placed {Path} under {Parent}, which does not exist at load time");
+        return go.transform.parent != parent;
     }
 }

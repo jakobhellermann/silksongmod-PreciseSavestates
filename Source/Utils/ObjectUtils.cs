@@ -32,18 +32,12 @@ public static class ObjectUtils {
         var jumps = 0;
         var current = transform;
         while (current != null) {
-            var parent = current.parent;
-            var next = parent != null ? parent : DetachedRoots.OriginalParent(current);
+            var next = PathParent(current);
 
-            // Song Handmaiden detaches its Rest Pivot and then moves itself under it, so paths below skip the pivot
-            if (parent == null && next != null && segments.Count > 0 && next.IsChildOf(current)) {
-                break;
-            }
-
-            // an acyclic path jumps at most once per detached root
-            if (parent == null && next != null && ++jumps > DetachedRoots.Count) {
+            // an acyclic path passes each moved object at most once
+            if (MovedObjects.IsMoved(current) && ++jumps > MovedObjects.Count) {
                 segments.Reverse();
-                throw new InvalidOperationException($"Cyclic original parents of detached roots: {segments.Join(delimiter: "/")}");
+                throw new InvalidOperationException($"Cyclic original parents of moved objects: {segments.Join(delimiter: "/")}");
             }
 
             segments.Add(IsIndexedSpawn(current.gameObject)
@@ -56,28 +50,24 @@ public static class ObjectUtils {
         return segments.Join(delimiter: "/");
     }
 
-    private static bool IsIndexedSpawn(GameObject go) => CreatedObjects.Contains(go) || IsReplacedPoolSpawn(go);
+    internal static bool IsIndexedSpawn(GameObject go) => CreatedObjects.Contains(go) || IsReplacedPoolSpawn(go);
 
     private static bool IsReplacedPoolSpawn(GameObject go) =>
         ObjectPool.instance.spawnedObjects.ContainsKey(go) && PoolSpawn.IsReplacedByLoad(go);
 
-    // where a path continues: a detached root's original parent
-    internal static Transform? PathParent(Transform transform) =>
-        transform.parent ? transform.parent : DetachedRoots.OriginalParent(transform);
-
-    // a path parent's own children come before the roots detached from it. A root's GetSiblingIndex is no order in
-    // DontDestroyOnLoad (0 for every Audio Player Actor), so roots count by their index in the scene's roots
-    internal static int PathPosition(Transform transform, Func<GameObject[]> sceneRoots) {
-        if (transform.parent) {
-            return transform.GetSiblingIndex();
+    internal static Transform? PathParent(Transform transform) {
+        if (!MovedObjects.TryGetOriginalParent(transform, out var originalParent)) {
+            return transform.parent;
         }
 
-        var rootIndex = Array.IndexOf(sceneRoots(), transform.gameObject);
-        return DetachedRoots.OriginalParent(transform) is { } originalParent ? originalParent.childCount + rootIndex : rootIndex;
+        return originalParent ? originalParent : null;
     }
 
-    // the spawns a "name#index" segment counts: equally named under the same path parent, in path order (a fired Song
-    // Automaton Tiny is detached from the Ready Flies its siblings are still in)
+    // A root's GetSiblingIndex is no order in DontDestroyOnLoad, so roots count by their index in the scene's roots
+    internal static int PathPosition(Transform transform, Func<GameObject[]> sceneRoots) =>
+        transform.parent ? transform.GetSiblingIndex() : Array.IndexOf(sceneRoots(), transform.gameObject);
+
+    // the spawns a "name#index" segment counts: equally named under the same parent, in sibling order
     private static List<GameObject> EqualSpawns(string name, Transform? pathParent, Scene scene) {
         GameObject[]? roots = null;
         var candidates = CreatedObjects.All.Concat(ObjectPool.instance.spawnedObjects.Keys.Where(go => go && PoolSpawn.IsReplacedByLoad(go)));
@@ -167,7 +157,7 @@ public static class ObjectUtils {
     public static GameObject? LookupPath(Scene scene, string path) {
         var rootObjects = scene.GetRootGameObjects();
         var obj = GetGameObjectFromArray(scene, rootObjects, path);
-        return obj != null ? obj : DetachedRoots.Lookup(scene, path);
+        return obj != null ? obj : MovedObjects.Lookup(scene, path);
     }
 
 
@@ -186,13 +176,7 @@ public static class ObjectUtils {
             childName = objName[(slashIndex + 1)..];
         }
 
-        // Get root object
-        // detached roots are addressed through their original parent
-        var obj = objects.FirstOrDefault(o => o.name == rootName && !DetachedRoots.IsDetached(o.transform));
-        if (obj == null) {
-            obj = objects.FirstOrDefault(o => o.name == rootName);
-        }
-
+        var obj = objects.FirstOrDefault(o => o.name == rootName && !MovedObjects.IsMoved(o.transform));
         if (obj == null) {
             obj = IndexedSpawn(rootName, null, scene);
         }
@@ -201,28 +185,32 @@ public static class ObjectUtils {
             return null;
         }
 
-        // Get child object
-        if (childName == null) {
-            return obj;
-        }
+        return childName == null ? obj : FindUnmoved(obj.transform, childName, scene);
+    }
 
+    // a moved object is only found through its original parent
+    internal static GameObject? FindUnmoved(Transform start, string childPath, Scene scene) {
+        var current = start;
+        foreach (var segment in childPath.Split('/')) {
+            Transform? child = null;
+            for (var i = 0; i < current.childCount; i++) {
+                var candidate = current.GetChild(i);
+                if (candidate.name == segment && !MovedObjects.IsMoved(candidate)) {
+                    child = candidate;
+                    break;
+                }
+            }
 
-        if (childName.IndexOf(SpawnIndexSeparator) < 0) {
-            var t = obj.transform.Find(childName);
-            return !t ? null : t.gameObject;
-        }
-
-        var current = obj.transform;
-        foreach (var segment in childName.Split('/')) {
-            var child = current.Find(segment);
             if (!child) {
                 child = IndexedSpawn(segment, current, scene)?.transform;
             }
             if (!child) {
                 return null;
             }
-            current = child;
+
+            current = child!;
         }
+
         return current.gameObject;
     }
 

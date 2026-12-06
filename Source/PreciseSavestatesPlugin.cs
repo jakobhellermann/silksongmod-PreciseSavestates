@@ -30,7 +30,7 @@ public partial class PreciseSavestatesPlugin : BaseUnityPlugin {
             harmony = Harmony.CreateAndPatchAll(GetType().Assembly);
             InterpolationHistory.Enable(gameObject);
 #if DEBUG
-            DetachedRoots.RegisterExisting();
+            MovedObjects.RegisterExisting();
 #endif
 
             loadMode = Config.Bind("Savestates", "Load mode", SavestateLoadMode.ReloadScene,

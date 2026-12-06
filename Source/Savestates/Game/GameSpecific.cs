@@ -78,6 +78,19 @@ public static class GameSpecific {
         }
     }
 
+    // state of a moved object beyond its placement and transform
+    public static IEnumerable<(Component? Component, string Label)> MovedObjectState(Transform moved) {
+        if (!moved.TryGetComponent<FlingChildrenOnStart>(out var fling)) {
+            yield break;
+        }
+
+        yield return (fling, "flung children");
+        foreach (var rb in moved.GetComponentsInChildren<Rigidbody2D>()) {
+            yield return (rb, "flung rigidbody");
+            yield return (rb.transform, "flung rigidbody transform");
+        }
+    }
+
     // state the game derives from restored fields only when they change, applied once every component is restored
     public static (Type Type, Action<Component> Apply)[] AfterRestore { get; } = [
         // Drop swaps to the down material after its 0.05s animation, so mid-drop this is early
@@ -142,6 +155,8 @@ public static class GameSpecific {
             { typeof(HeroBox), [nameof(HeroBox.Inactive)] },
         },
         FieldAllowlist = new Dictionary<Type, string[]> {
+            // whether it already flung its children, which its Start does once
+            { typeof(FlingChildrenOnStart), [nameof(FlingChildrenOnStart.hasStarted), nameof(FlingChildrenOnStart.checkedParentParent), nameof(FlingChildrenOnStart.parentParent)] },
             { typeof(Transform), [nameof(Transform.localPosition), nameof(Transform.localRotation), nameof(Transform.localScale)] },
             { typeof(MeshRenderer), [] },
             // currentInteractable and allInteractables follow the kept prompt and the interactables' triggers
