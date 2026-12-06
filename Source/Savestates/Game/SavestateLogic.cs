@@ -986,14 +986,15 @@ public static class SavestateLogic {
         }
 
         if (rebaseTimes) {
-            if (savestate.GameTime is not { } gameTime) {
-                throw new InvalidOperationException("Cannot rebase absolute times: savestate has no GameTime");
+            if (savestate.GameTime is not { } gameTime || savestate.GameFrameCount is not { } gameFrameCount) {
+                throw new InvalidOperationException("Cannot rebase absolute times: savestate has no GameTime or GameFrameCount");
             }
 
             var delta = Time.timeAsDouble - gameTime;
-            Log.Info($"- Rebasing absolute times by {delta:F3}s");
+            var frameDelta = Time.frameCount - gameFrameCount;
+            Log.Info($"- Rebasing absolute times by {delta:F3}s and {frameDelta} frames");
             if (restoredHero) {
-                AbsoluteTimeRebase.RebaseHero(HeroController.UnsafeInstance, delta);
+                AbsoluteTimeRebase.RebaseHero(HeroController.UnsafeInstance, delta, frameDelta);
             }
             AbsoluteTimeRebase.RebaseFsms(restoredFsms, delta);
             AbsoluteTimeRebase.RebaseCurveAnimators(restoredCurveAnimators, delta);

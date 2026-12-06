@@ -40,8 +40,9 @@ public class Interop(SavestateModule module) {
         return module.LoadSavestateFromFile(path, reloadScene ? SavestateLoadMode.ReloadScene : null);
     }
 
-    /// Shifts all live absolute-time state (hero timers, FSM time-limit variables) by <paramref name="delta" /> seconds.
-    public void RebaseAbsoluteTimes(double delta) => AbsoluteTimeRebase.RebaseAll(delta);
+    /// Shifts all live absolute-time state (hero timers, FSM time-limit variables) by <paramref name="delta" /> seconds
+    /// and the `Time.frameCount` stamps by <paramref name="frameDelta" /> frames.
+    public void RebaseAbsoluteTimes(double delta, int frameDelta) => AbsoluteTimeRebase.RebaseAll(delta, frameDelta);
 
     public float? LastLoadedGameTime => SavestateModule.LastLoadedGameTime;
     public int? LastLoadedFrameCount => SavestateModule.LastLoadedFrameCount;

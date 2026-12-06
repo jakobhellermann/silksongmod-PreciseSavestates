@@ -22,12 +22,18 @@ public static class AbsoluteTimeRebase {
         Field(typeof(HeroController), "HARPOON_DASH_TIME"),
     ];
 
+    // Time.frameCount stamps, which CelesteTAS' frame counter repeats in every run
+    private static readonly FieldInfo[] HeroFrameFields = [
+        Field(typeof(HeroController), nameof(HeroController.controlRelinquishedFrame)),
+        Field(typeof(HeroController), nameof(HeroController.softLandTime)),
+    ];
+
     private static readonly FieldInfo TimeLimitRandomBoolTime = Field(typeof(TimeLimitRandomBool), "time");
 
     private static FieldInfo Field(Type type, string name) =>
         type.GetFieldInfo(name, ReflectionExtension.InstanceAnyVisibility) ?? throw new MissingFieldException(type.FullName, name);
 
-    public static void RebaseHero(HeroController hero, double delta) {
+    public static void RebaseHero(HeroController hero, double delta, int frameDelta) {
         foreach (var field in HeroFields) {
             switch (field.GetValue(hero)) {
                 case float f:
@@ -39,6 +45,15 @@ public static class AbsoluteTimeRebase {
                 default:
                     throw new InvalidOperationException($"{field.Name} is neither float nor double");
             }
+        }
+
+        foreach (var field in HeroFrameFields) {
+            field.SetValue(hero, (int)field.GetValue(hero) + frameDelta);
+        }
+
+        foreach (var thunk in hero.GetComponentsInChildren<NailSlashTerrainThunk>(true)) {
+            thunk.cooldownTime += delta;
+            thunk.lastThunkFrame += frameDelta;
         }
     }
 
@@ -97,10 +112,10 @@ public static class AbsoluteTimeRebase {
     }
 
     /// Shifts all live absolute-time state of the hero, every running FSM and the tracked coroutine waits.
-    public static void RebaseAll(double delta) {
-        Log.Info($"Rebasing absolute times by {delta:F3}s");
+    public static void RebaseAll(double delta, int frameDelta) {
+        Log.Info($"Rebasing absolute times by {delta:F3}s and {frameDelta} frames");
         if (HeroController.UnsafeInstance is { } hero) {
-            RebaseHero(hero, delta);
+            RebaseHero(hero, delta, frameDelta);
         }
         RebaseFsms(PlayMakerFSM.FsmList, delta);
         CoroutineSnapshot.Rebase(delta);
