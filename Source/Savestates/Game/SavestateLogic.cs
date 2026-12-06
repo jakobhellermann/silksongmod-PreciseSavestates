@@ -941,6 +941,18 @@ public static class SavestateLogic {
             }
         }
 
+        // right after the restore, so a later failure can't leave restored timestamps on the savestate's clock
+        if (rebaseTimes) {
+            if (savestate.GameTime is not { } gameTime || savestate.GameFrameCount is not { } gameFrameCount) {
+                throw new InvalidOperationException("Cannot rebase absolute times: savestate has no GameTime or GameFrameCount");
+            }
+
+            var delta = Time.timeAsDouble - gameTime;
+            var frameDelta = Time.frameCount - gameFrameCount;
+            Log.Info($"- Rebasing absolute times by {delta:F3}s and {frameDelta} frames");
+            AbsoluteTimeRebase.Rebase(restoredComponents, delta, frameDelta);
+        }
+
         phases.Enter("misc");
         if (savestate.AudioTableSnapshots is { Count: > 0 } audioTableSnapshots) {
             // RandomAudioClipTable assets are shared, so re-resolve them from HeroController and match by name.
@@ -978,17 +990,6 @@ public static class SavestateLogic {
             HudFixes.RefreshSilkHud();
             // skip the 0.25s scene fade-in
             ScreenFaderUtils.Fade(Color.clear, Color.clear, 0f);
-        }
-
-        if (rebaseTimes) {
-            if (savestate.GameTime is not { } gameTime || savestate.GameFrameCount is not { } gameFrameCount) {
-                throw new InvalidOperationException("Cannot rebase absolute times: savestate has no GameTime or GameFrameCount");
-            }
-
-            var delta = Time.timeAsDouble - gameTime;
-            var frameDelta = Time.frameCount - gameFrameCount;
-            Log.Info($"- Rebasing absolute times by {delta:F3}s and {frameDelta} frames");
-            AbsoluteTimeRebase.Rebase(restoredComponents, delta, frameDelta);
         }
 
         timing?.Add("apply", applyTotal.ElapsedMilliseconds);
