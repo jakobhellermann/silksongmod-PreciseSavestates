@@ -348,7 +348,8 @@ public static class SavestateLogic {
             foreach (var spawned in spawnsInHierarchyOrder) {
                 CaptureRespawnedState(spawned, gameObjectSnapshots);
             }
-            foreach (var ps in gameObjectTargets.Where(go => go.activeInHierarchy).SelectMany(go => go.GetComponentsInChildren<ParticleSystem>())) {
+            foreach (var ps in gameObjectTargets.Where(go => go.activeInHierarchy).SelectMany(go => go.GetComponentsInChildren<ParticleSystem>())
+                         .Where(ps => !PoolSpawn.IsInIgnoredSpawn(ps.transform))) {
                 // a scene effect's ParticleSystemAutoRecycle destroys it once played (Battle Gate's Plat Dust)
                 AddComponent(ps, "particle system", optional: true);
             }

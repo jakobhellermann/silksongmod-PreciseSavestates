@@ -91,6 +91,17 @@ public sealed class PoolSpawn {
 
     public static bool IsKeptOnLoad(GameObject prefab) => keptOnLoad.Any(type => prefab.GetComponent(type));
 
+    // an ignored spawn can hang under a captured object
+    public static bool IsInIgnoredSpawn(Transform transform) {
+        for (var current = transform; current; current = current.parent) {
+            if (ObjectPool.instance.spawnedObjects.TryGetValue(current.gameObject, out var prefab) && IsIgnored(prefab)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // unparented, or moved under a scene object (Silk Boss's Dazed Effect)
     public static bool IsReplacedByLoad(GameObject spawned) =>
         !spawned.transform.parent || spawned.scene != ObjectUtils.DontDestroyScene;
