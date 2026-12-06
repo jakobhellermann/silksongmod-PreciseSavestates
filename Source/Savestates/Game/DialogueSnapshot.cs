@@ -32,6 +32,11 @@ public class DialogueSnapshot {
 
     // the dialogue restarted during the FSM restore continues here
     public static void RestoreDuring(DialogueSnapshot? snapshot, Action fsmRestore) {
+        // ends a dialogue the savestate doesn't have like a scene change does, before the FSMs it cancels are restored
+        if (snapshot == null && DialogueBox._instance && DialogueBox._instance.isDialogueRunning) {
+            DialogueBox._instance.OnLeavingScene();
+        }
+
         pending = snapshot;
         try {
             fsmRestore();
