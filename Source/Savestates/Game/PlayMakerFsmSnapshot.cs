@@ -461,6 +461,14 @@ public class PlayMakerFsmSnapshot {
             }
         }
 
+        // finishes on enter, but its subscription to the trigger lasts until it exits the state
+        foreach (var subscribe in targetState.Actions.OfType<TriggerEnterEventSubscribe>()) {
+            if (subscribe.Enabled) {
+                subscribe.OnExit();
+                subscribe.OnEnter();
+            }
+        }
+
         // finishes on enter, but the conversation it starts on the persistent DialogueBox runs until it exits the state
         foreach (var action in targetState.Actions.OfType<RunDialogueBase>()) {
             if (action.Enabled) {
