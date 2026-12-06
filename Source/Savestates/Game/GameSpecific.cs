@@ -204,7 +204,9 @@ public static class GameSpecific {
                 // unserializable collections, static
                 nameof(HeroController.configs), nameof(HeroController.specialConfigs),
                 // only used in HeroDash right after spawning it, and BackdashTriple Effect isn't respawned
-                nameof(HeroController.dashEffect)]
+                nameof(HeroController.dashEffect),
+                // built from the hero's children in Start
+                nameof(HeroController.damageEnemiesList)]
             },
             // set by the pause menu, which a load never restores
             { typeof(HeroControllerStates), [nameof(HeroControllerStates.isPaused)] },
