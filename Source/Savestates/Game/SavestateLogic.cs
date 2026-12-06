@@ -872,7 +872,7 @@ public static class SavestateLogic {
         var restoredHero = false;
         var restoredCurveAnimators = new List<VectorCurveAnimator>();
         var restoredBreakables = new List<Breakable>();
-        var restoredPlates = new List<PressurePlateBase>();
+        var afterRestore = new List<(Component Component, Action<Component> Apply)>();
         InterpolationHistory.DiscardUnplaced();
         Rigidbody2DConverter.ClearRestored();
 
@@ -901,7 +901,14 @@ public static class SavestateLogic {
         if (savestate.ComponentSnapshots != null) {
             phases.Enter("components");
             foreach (var mb in savestate.ComponentSnapshots) {
-                switch (mb.Restore()) {
+                var restored = mb.Restore();
+                foreach (var (type, apply) in GameSpecific.AfterRestore) {
+                    if (type.IsInstanceOfType(restored)) {
+                        afterRestore.Add((restored!, apply));
+                    }
+                }
+
+                switch (restored) {
                     case HeroController:
                         restoredHero = true;
                         break;
@@ -911,18 +918,11 @@ public static class SavestateLogic {
                     case Breakable breakable:
                         restoredBreakables.Add(breakable);
                         break;
-                    case PressurePlateBase plate:
-                        restoredPlates.Add(plate);
-                        break;
                 }
             }
 
-            // Drop swaps to the down material after its 0.05s animation, so mid-drop this is early
-            foreach (var plate in restoredPlates.Where(plate => plate.plateGraphic)) {
-                var material = plate.col.enabled ? plate.plateUpMaterial : plate.plateDownMaterial;
-                if (material) {
-                    plate.plateGraphic.sharedMaterial = material;
-                }
+            foreach (var (component, apply) in afterRestore) {
+                apply(component);
             }
 
             Rigidbody2DConverter.ReapplyPositions();

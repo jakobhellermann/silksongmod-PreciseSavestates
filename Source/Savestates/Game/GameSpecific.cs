@@ -78,6 +78,18 @@ public static class GameSpecific {
         }
     }
 
+    // state the game derives from restored fields only when they change, applied once every component is restored
+    public static (Type Type, Action<Component> Apply)[] AfterRestore { get; } = [
+        // Drop swaps to the down material after its 0.05s animation, so mid-drop this is early
+        (typeof(PressurePlateBase), component => {
+            var plate = (PressurePlateBase)component;
+            var material = plate.col.enabled ? plate.plateUpMaterial : plate.plateDownMaterial;
+            if (plate.plateGraphic && material) {
+                plate.plateGraphic.sharedMaterial = material;
+            }
+        }),
+    ];
+
     public static IReadOnlyList<JsonConverter> ExtraConverters { get; } = [new Tk2dAnimatorConverter(), new AnimatorConverter(), new Tk2dClipConverter(), new RaycastHit2DConverter(), new Rigidbody2DConverter(), new ParticleSystemConverter(), new CameraBlurPlaneConverter(), new AudioSourceConverter(), new DelayedEventConverter()];
 
     public static CustomizableContractResolver Resolver => new() {
