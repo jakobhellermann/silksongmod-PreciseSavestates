@@ -226,59 +226,11 @@ public static class SavestateLogic {
                             ListenForAnimationEvent a => a.Target,
                             _ => null,
                         };
-                        var animationEventsOwner = action switch {
-                            Tk2dPlayAnimationWithEvents a => a.gameObject,
-                            Tk2dPlayAnimationWithEventsV2 a => a.gameObject,
-                            Tk2dPlayAnimationWithEventsV3 a => a.gameObject,
-                            Tk2dPlayRandomAnimationWithEvents a => a.gameObject,
-                            Tk2dWatchAnimationEvents a => a.gameObject,
-                            Tk2dWatchAnimationEventsV2 a => a.gameObject,
-                            Tk2dWatchAnimationEventsV3 a => a.gameObject,
-                            _ => null,
-                        };
-                        // the state waits for the target's clip events (Heavy Sentry's Jump Slam Charge Effect)
-                        if (animationEventsOwner != null && fsm.Fsm.GetOwnerDefaultTarget(animationEventsOwner) is { } animated && animated
-                            && animated.GetComponent<tk2dSpriteAnimator>() is { } eventsAnimator && eventsAnimator) {
-                            AddComponent(eventsAnimator, "tk2d animation events target");
+
+                        foreach (var component in FsmComponentTargets.Of(action, fsm.Fsm)) {
+                            AddComponent(component, $"{action.GetType().Name} target");
                         }
 
-                        if (action is SetMeshRenderer smr) {
-                            var smrTarget = fsm.Fsm.GetOwnerDefaultTarget(smr.gameObject);
-                            if (smrTarget) {
-                                AddComponent(smrTarget.GetComponent<MeshRenderer>(), "SetMeshRenderer target");
-                            }
-                        }
-
-                        var damageHeroOwner = action switch {
-                            SetDamageHero a => a.Target,
-                            SetDamageHeroAmount a => a.target,
-                            SetDamageHeroOnExit a => a.Target,
-                            SetDamageHeroAndRecord a => a.Target,
-                            _ => null,
-                        };
-                        // the actions do nothing on a target without DamageHero
-                        if (damageHeroOwner != null && fsm.Fsm.GetOwnerDefaultTarget(damageHeroOwner) is { } damageHeroTarget && damageHeroTarget
-                            && damageHeroTarget.GetComponent<DamageHero>() is { } damageHero && damageHero) {
-                            AddComponent(damageHero, "fsm DamageHero");
-                        }
-
-                        if (action is SetSpriteRenderer ssr) {
-                            var ssrTarget = fsm.Fsm.GetOwnerDefaultTarget(ssr.gameObject);
-                            if (ssrTarget) {
-                                AddComponent(ssrTarget.GetComponent<SpriteRenderer>(), "SetSpriteRenderer target");
-                            }
-                        }
-                        if (action is SetCollider setCollider
-                            && fsm.Fsm.GetOwnerDefaultTarget(setCollider.gameObject) is { } colliderTarget && colliderTarget) {
-                            foreach (var collider in colliderTarget.GetComponents<Collider2D>()) {
-                                AddComponent(collider, "SetCollider target");
-                            }
-                        }
-                        if (action is SetBoxCollider2DSizeVector setSize
-                            && fsm.Fsm.GetOwnerDefaultTarget(setSize.gameObject1) is { } sizeTarget && sizeTarget
-                            && sizeTarget.GetComponent<BoxCollider2D>() is { } sized) {
-                            AddComponent(sized, "SetBoxCollider2DSizeVector target");
-                        }
                         if (action is CallMethodProper call
                             && fsm.Fsm.GetOwnerDefaultTarget(call.gameObject) is { } callTarget && callTarget
                             && sceneNames.Contains(callTarget.scene.name)) {
