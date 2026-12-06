@@ -97,34 +97,8 @@ public static class SavestateLogic {
             AddComponent(player.GetComponent<MeshRenderer>(), "player.MeshRenderer");
             gameObjectSnapshots.Add(GameObjectSnapshot.Of(player.gameObject)); // restore layer
             SnapshotSerializer.SnapshotRecursive(player, sceneBehaviours, seen, 0);
-            AddComponent(player.AnimCtrl, "player.AnimCtrl");
-            // Holds a hit buffered until the next LateFixedUpdate
-            AddComponent(player.heroBox, "player.heroBox");
-            AddComponent(player.AnimCtrl?.animator, "player animator");
-            // keeps swimming (animation, flow velocity) while it thinks the hero is in water
-            AddComponent(player.GetComponent<HeroWaterController>(), "player water controller");
-            // UmbrellaMotionX activates it on entering a float state and deactivates it on exit, which an FSM restore skips
-            AddComponent(player.GetComponent<UmbrellaWindObject>(), "player umbrella wind");
-            AddComponent(ManagerSingleton<InteractManager>.Instance, "interact manager");
-            // the current crest's attacks; an attack enables its colliders from its slash animation's events
-            NailAttackBase?[] attacks = [
-                player.normalSlash, player.alternateSlash, player.upSlash, player.altUpSlash, player.downSlash,
-                player.altDownSlash, player.wallSlash, player.downSpike, player.altDownSpike,
-            ];
-            foreach (var attack in attacks) {
-                if (!attack) continue;
-
-                AddComponent(attack, "player attack");
-                // which colliders the attack already hit
-                AddComponent(attack.enemyDamager, "player attack damager");
-                foreach (var collider in attack!.GetComponents<Collider2D>()) {
-                    AddComponent(collider, "player attack collider");
-                }
-                if (attack.clashTinkPoly) {
-                    AddComponent(attack.clashTinkPoly, "player attack clash tink collider");
-                }
-                AddComponent(attack.GetComponent<MeshRenderer>(), "player attack mesh");
-                AddComponent(attack.GetComponent<tk2dSpriteAnimator>(), "player attack animator");
+            foreach (var (component, label) in GameSpecific.HeroComponents(player)) {
+                AddComponent(component, label);
             }
 
             foreach (var fsm in HeroFsms(player)) {

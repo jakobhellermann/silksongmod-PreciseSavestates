@@ -44,6 +44,40 @@ public static class GameSpecific {
             [typeof(TimeManager.TimeControlInstance), typeof(float), typeof(float)])),
     ];
 
+    // hero state outside HeroController's own fields
+    public static IEnumerable<(Component? Component, string Label)> HeroComponents(HeroController hero) {
+        yield return (hero.AnimCtrl, "player.AnimCtrl");
+        // Holds a hit buffered until the next LateFixedUpdate
+        yield return (hero.heroBox, "player.heroBox");
+        yield return (hero.AnimCtrl?.animator, "player animator");
+        // keeps swimming (animation, flow velocity) while it thinks the hero is in water
+        yield return (hero.GetComponent<HeroWaterController>(), "player water controller");
+        // UmbrellaMotionX activates it on entering a float state and deactivates it on exit, which an FSM restore skips
+        yield return (hero.GetComponent<UmbrellaWindObject>(), "player umbrella wind");
+        yield return (ManagerSingleton<InteractManager>.Instance, "interact manager");
+
+        // the current crest's attacks; an attack enables its colliders from its slash animation's events
+        NailAttackBase?[] attacks = [
+            hero.normalSlash, hero.alternateSlash, hero.upSlash, hero.altUpSlash, hero.downSlash,
+            hero.altDownSlash, hero.wallSlash, hero.downSpike, hero.altDownSpike,
+        ];
+        foreach (var attack in attacks) {
+            if (!attack) continue;
+
+            yield return (attack, "player attack");
+            // which colliders the attack already hit
+            yield return (attack!.enemyDamager, "player attack damager");
+            foreach (var collider in attack.GetComponents<Collider2D>()) {
+                yield return (collider, "player attack collider");
+            }
+            if (attack.clashTinkPoly) {
+                yield return (attack.clashTinkPoly, "player attack clash tink collider");
+            }
+            yield return (attack.GetComponent<MeshRenderer>(), "player attack mesh");
+            yield return (attack.GetComponent<tk2dSpriteAnimator>(), "player attack animator");
+        }
+    }
+
     public static IReadOnlyList<JsonConverter> ExtraConverters { get; } = [new Tk2dAnimatorConverter(), new AnimatorConverter(), new Tk2dClipConverter(), new RaycastHit2DConverter(), new Rigidbody2DConverter(), new ParticleSystemConverter(), new CameraBlurPlaneConverter(), new AudioSourceConverter(), new DelayedEventConverter()];
 
     public static CustomizableContractResolver Resolver => new() {
