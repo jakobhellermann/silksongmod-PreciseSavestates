@@ -93,6 +93,8 @@ public static class GameSpecific {
 
     // state the game derives from restored fields only when they change, applied once every component is restored
     public static (Type Type, Action<Component> Apply)[] AfterRestore { get; } = [
+        // like LeavingScene, since the restore skips the FSM states that remove them
+        (typeof(HeroController), component => ((HeroController)component).inputBlockers.Clear()),
         // Drop swaps to the down material after its 0.05s animation, so mid-drop this is early
         (typeof(PressurePlateBase), component => {
             var plate = (PressurePlateBase)component;
@@ -206,7 +208,9 @@ public static class GameSpecific {
                 // only used in HeroDash right after spawning it, and BackdashTriple Effect isn't respawned
                 nameof(HeroController.dashEffect),
                 // built from the hero's children in Start
-                nameof(HeroController.damageEnemiesList)]
+                nameof(HeroController.damageEnemiesList),
+                // cleared after the restore instead
+                nameof(HeroController.inputBlockers)]
             },
             // set by the pause menu, which a load never restores
             { typeof(HeroControllerStates), [nameof(HeroControllerStates.isPaused)] },
